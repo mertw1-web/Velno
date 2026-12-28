@@ -1,0 +1,50 @@
+# Gradle
+.gradle/
+**/build/
+out/
+dependency-reduced-pom.xml
+*.hprof
+
+# Gradle wrapper: keep the wrapper JAR
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# Kotlin / Kotlin Multiplatform
+.kotlin/
+kotlin-js-store/
+*.class
+
+# Android
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.keystore
+debug.keystore
+*.jks
+*.p12
+key.properties
+keystore.properties
+
+# Native and crash output
+hs_err_pid*.log
+replay_pid*.log
+
+# IDE and operating-system files
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
