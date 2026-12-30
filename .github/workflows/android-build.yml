@@ -32,9 +32,12 @@ jobs:
       # Licenses are accepted explicitly in the next step so no interactive
       # prompt can block the job. The action's own auto-accept is therefore off.
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           accept-android-sdk-licenses: false
+          # Only platform-tools here; Platform 35 and Build Tools 35.0.0 are
+          # installed explicitly below. Avoids any request for retired packages.
+          packages: 'platform-tools'
 
       - name: Accept Android SDK licenses and install Platform 35 + Build Tools 35.0.0
         run: |
