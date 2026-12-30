@@ -51,6 +51,9 @@ class DesktopProfileStore(
                 e,
             )
         }
+
+        // Interface declares suspend fun save(...): Unit; withContext must return Unit.
+        Unit
     }
 
     companion object {
