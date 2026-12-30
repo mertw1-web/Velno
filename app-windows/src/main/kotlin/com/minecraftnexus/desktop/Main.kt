@@ -1,7 +1,6 @@
 package com.minecraftnexus.desktop
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -12,8 +11,8 @@ import androidx.compose.ui.window.rememberWindowState
 import com.minecraftnexus.core.profile.ProfileRepository
 import com.minecraftnexus.data.fixture.FixtureCatalogSource
 import com.minecraftnexus.ui.LibraryPresenter
-import com.minecraftnexus.ui.LibraryScreen
-import com.minecraftnexus.ui.NexusTheme
+import com.minecraftnexus.ui.VelnoApp
+import com.minecraftnexus.ui.VelnoTheme
 import kotlinx.coroutines.launch
 
 /**
@@ -25,37 +24,33 @@ import kotlinx.coroutines.launch
 fun main() = application {
     Window(
         onCloseRequest = ::exitApplication,
-        title = "Minecraft Nexus",
+        title = "Velno",
         state = rememberWindowState(width = 960.dp, height = 680.dp),
     ) {
-        NexusTheme {
-            NexusDesktopApp()
+        VelnoTheme {
+            VelnoDesktopApp()
         }
     }
 }
 
 @Composable
-private fun NexusDesktopApp() {
-    // Constructed once per composition; the window's lifetime matches it.
+private fun VelnoDesktopApp() {
     val presenter = rememberPresenter()
     val state by presenter.state.collectAsState()
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(presenter) {
-        presenter.start()
-    }
-
-    LibraryScreen(
+    VelnoApp(
+        presenter = presenter,
         state = state,
         onSelect = { id -> scope.launch { presenter.select(id) } },
         onRetry = { scope.launch { presenter.retry() } },
+        reducedMotion = false,
     )
 }
 
 @Composable
 private fun rememberPresenter(): LibraryPresenter =
     androidx.compose.runtime.remember {
-        // One catalog instance shared by presenter and repository.
         val catalog = FixtureCatalogSource()
         LibraryPresenter(
             catalog,

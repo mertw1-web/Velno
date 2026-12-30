@@ -1,4 +1,4 @@
-# Minecraft Nexus development
+# Velno development
 
 Build, test and environment notes for the Offline Version Picker milestone.
 

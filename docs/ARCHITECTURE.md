@@ -1,12 +1,12 @@
-# Minecraft Nexus architecture
+# Velno architecture
 
 Status: proposed design, not an inventory of implemented features. See [the roadmap](ROADMAP.md) for delivery gates.
 
 ## Product boundary
 
-Build an independent launcher with Android and Windows front ends. Plan for **Java Edition** because its version manifests, JVM requirements and mod loaders shape the design. Bedrock installation and cross-edition compatibility are not assumed. Running the Nexus app and running the game are separate capabilities: both platforms must support the first prototype; Android game execution needs an explicit feasibility decision. Never present an unavailable launch action as working.
+Build an independent launcher with Android and Windows front ends. Plan for **Java Edition** because its version manifests, JVM requirements and mod loaders shape the design. Bedrock installation and cross-edition compatibility are not assumed. Running the Velno app and running the game are separate capabilities: both platforms must support the first prototype; Android game execution needs an explicit feasibility decision. Never present an unavailable launch action as working.
 
-Use an original Nexus wordmark, artwork, layout and interaction design. Use #6C5CE7 → #0984E3 for a selection accent, not behind small text without contrast testing. The library screen pairs a version list with a profile summary: side by side on wide windows, stacked on narrow screens. Give selection and errors text labels, not just color. Support keyboard navigation, visible focus, screen readers and touch targets. Identify Nexus as unofficial; review naming and publisher usage guidelines before release. Do not ship game artwork, binaries or third-party mods as project assets.
+Use an original Velno wordmark, artwork, layout and interaction design. Use #6C5CE7 → #0984E3 for a selection accent, not behind small text without contrast testing. The library screen pairs a version list with a profile summary: side by side on wide windows, stacked on narrow screens. Give selection and errors text labels, not just color. Support keyboard navigation, visible focus, screen readers and touch targets. Identify Velno as unofficial; review naming and publisher usage guidelines before release. Do not ship game artwork, binaries or third-party mods as project assets.
 
 ## Stack and dependency direction
 

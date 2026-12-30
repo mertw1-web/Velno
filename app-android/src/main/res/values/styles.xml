@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--
-        Window-level theme only. All visible UI is drawn by Compose using NexusTheme,
+        Window-level theme only. All visible UI is drawn by Compose using VelnoTheme,
         so this deliberately sets no colours beyond the launch background.
     -->
-    <style name="Theme.Nexus" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#11121A</item>
-        <item name="android:statusBarColor">#11121A</item>
-        <item name="android:navigationBarColor">#11121A</item>
+    <style name="Theme.Velno" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0F1118</item>
+        <item name="android:statusBarColor">#0F1118</item>
+        <item name="android:navigationBarColor">#0F1118</item>
     </style>
 </resources>

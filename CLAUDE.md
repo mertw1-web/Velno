@@ -4,7 +4,7 @@ This file is the permanent development rulebook for every AI model working on th
 
 ## Project
 
-Minecraft Nexus is an original, open-source Minecraft launcher for Android and Windows.
+Velno is an original, open-source Minecraft launcher for Android and Windows.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the architecture and [docs/ROADMAP.md](docs/ROADMAP.md) for the development roadmap.
 

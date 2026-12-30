@@ -1,10 +1,10 @@
-# Minecraft Nexus development roadmap
+# Velno development roadmap
 
 Delivery is gated by working behavior rather than calendar dates. See [Architecture](ARCHITECTURE.md) for module boundaries and the Java Edition scope assumption. This planning change adds no implementation.
 
 ## 1. First prototype: offline version picker on both platforms
 
-**User story:** Open Nexus, select a synthetic version, close the app and see the same version selected after relaunch. This tests the shared model and a real platform boundary without relying on third-party accounts or downloads.
+**User story:** Open Velno, select a synthetic version, close the app and see the same version selected after relaunch. This tests the shared model and a real platform boundary without relying on third-party accounts or downloads.
 
 Build in small increments:
 

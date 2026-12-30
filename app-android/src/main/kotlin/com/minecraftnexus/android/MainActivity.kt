@@ -1,18 +1,18 @@
 package com.minecraftnexus.android
 
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import com.minecraftnexus.core.profile.ProfileRepository
 import com.minecraftnexus.data.fixture.FixtureCatalogSource
 import com.minecraftnexus.ui.LibraryPresenter
-import com.minecraftnexus.ui.LibraryScreen
-import com.minecraftnexus.ui.NexusTheme
+import com.minecraftnexus.ui.VelnoApp
+import com.minecraftnexus.ui.VelnoTheme
 import kotlinx.coroutines.launch
 
 /**
@@ -36,28 +36,26 @@ class MainActivity : ComponentActivity() {
             ProfileRepository(catalog.list(), store),
         )
 
+        // Respect the system animation scale: when it is zeroed out we skip all
+        // splash and transition animations.
+        val reducedMotion = try {
+            Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        } catch (e: Exception) {
+            false
+        }
+
         setContent {
-            NexusTheme {
-                NexusApp(presenter)
+            VelnoTheme {
+                val scope = rememberCoroutineScope()
+                val state by presenter.state.collectAsState()
+                VelnoApp(
+                    presenter = presenter,
+                    state = state,
+                    onSelect = { id -> scope.launch { presenter.select(id) } },
+                    onRetry = { scope.launch { presenter.retry() } },
+                    reducedMotion = reducedMotion,
+                )
             }
         }
     }
-}
-
-@Composable
-private fun NexusApp(presenter: LibraryPresenter) {
-    val state by presenter.state.collectAsState()
-    val scope = rememberCoroutineScope()
-
-    // The persisted profile is the only authority for the confirmed selection;
-    // re-running start() after activity recreation re-reads it.
-    LaunchedEffect(presenter) {
-        presenter.start()
-    }
-
-    LibraryScreen(
-        state = state,
-        onSelect = { id -> scope.launch { presenter.select(id) } },
-        onRetry = { scope.launch { presenter.retry() } },
-    )
 }

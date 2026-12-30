@@ -14,9 +14,9 @@ import com.minecraftnexus.core.catalog.VersionSummary
 class FixtureCatalogSource : CatalogSource {
     override fun list(): VersionCatalog = VersionCatalog(
         listOf(
-            VersionSummary("nexus-1.20", "Nexus 1.20", ReleaseChannel.RELEASE),
-            VersionSummary("nexus-1.21", "Nexus 1.21", ReleaseChannel.RELEASE),
-            VersionSummary("nexus-1.22-snap", "Nexus 1.22 Snapshot", ReleaseChannel.SNAPSHOT),
+            VersionSummary("nexus-1.20", "Velno 1.20", ReleaseChannel.RELEASE),
+            VersionSummary("nexus-1.21", "Velno 1.21", ReleaseChannel.RELEASE),
+            VersionSummary("nexus-1.22-snap", "Velno 1.22 Snapshot", ReleaseChannel.SNAPSHOT),
         ),
     )
 }
