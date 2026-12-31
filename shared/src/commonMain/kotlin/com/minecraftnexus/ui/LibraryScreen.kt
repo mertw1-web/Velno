@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -169,9 +170,10 @@ private fun VelnoMain(
     Row(modifier = Modifier.fillMaxSize()) {
         NavigationRail(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxHeight()
                 .width(92.dp)
-                .padding(top = insets.calculateTopPadding(), bottom = insets.calculateBottomPadding()),
+                .padding(top = insets.calculateTopPadding(), bottom = insets.calculateBottomPadding())
+                .verticalScroll(rememberScrollState()),
             containerColor = VelnoColors.Surface,
         ) {
             Spacer(Modifier.height(12.dp))
@@ -190,7 +192,7 @@ private fun VelnoMain(
             }
         }
         HorizontalDivider(
-            modifier = Modifier.fillMaxSize().width(1.dp),
+            modifier = Modifier.fillMaxHeight().width(1.dp),
             color = VelnoColors.SurfaceElevated,
         )
         Box(
