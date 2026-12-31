@@ -2,10 +2,14 @@ package com.minecraftnexus.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -21,6 +25,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +38,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -116,7 +123,7 @@ fun VelnoApp(
     LaunchedEffect(presenter, settingsPresenter) {
         settingsPresenter.start()
         presenter.start()
-        if (!motionReduced) delay(1200)
+        if (!motionReduced) delay(1250)
         splashVisible = false
     }
 
@@ -126,7 +133,7 @@ fun VelnoApp(
             if (motionReduced) {
                 fadeIn(animationSpec = tween(0)) togetherWith fadeOut(animationSpec = tween(0))
             } else {
-                fadeIn(animationSpec = tween(500)) togetherWith fadeOut(animationSpec = tween(500))
+                fadeIn(animationSpec = tween(420)) togetherWith fadeOut(animationSpec = tween(360))
             }
         },
         label = "splash-to-main",
@@ -141,59 +148,127 @@ fun VelnoApp(
                 onRetry = onRetry,
                 settingsPresenter = settingsPresenter,
                 settings = settings,
+                reducedMotion = motionReduced,
             )
         }
     }
 }
 
+/**
+ * Branded launch intro, roughly 1.2 s: dark canvas, a purple->blue glow blooms
+ * behind the mark, the logo scales in, the wordmark fades up, and a thin loading
+ * bar fills. Content starts immediately underneath so nothing is blocked.
+ */
 @Composable
 private fun VelnoSplash(reducedMotion: Boolean = false) {
     val accent = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
-    val alpha by animateFloatAsState(
+
+    val logoScale by animateFloatAsState(
         targetValue = 1f,
-        animationSpec = if (reducedMotion) tween(0) else tween(800),
-        label = "splash-alpha",
+        animationSpec = if (reducedMotion) tween(0) else tween(620, easing = FastOutSlowInEasing),
+        label = "splash-logo-scale",
     )
-    val scale by animateFloatAsState(
+    val logoAlpha by animateFloatAsState(
         targetValue = 1f,
-        animationSpec = if (reducedMotion) tween(0) else tween(700),
-        label = "splash-scale",
+        animationSpec = if (reducedMotion) tween(0) else tween(420),
+        label = "splash-logo-alpha",
+    )
+    val textAlpha by animateFloatAsState(
+        targetValue = 1f,
+        animationSpec = if (reducedMotion) tween(0) else tween(420, delayMillis = 260),
+        label = "splash-text-alpha",
+    )
+    val glowAlpha by animateFloatAsState(
+        targetValue = 0.85f,
+        animationSpec = if (reducedMotion) tween(0) else tween(700, delayMillis = 60),
+        label = "splash-glow-alpha",
+    )
+    val progress by animateFloatAsState(
+        targetValue = 1f,
+        animationSpec = if (reducedMotion) tween(0) else tween(1050, delayMillis = 140, easing = FastOutSlowInEasing),
+        label = "splash-progress",
     )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.linearGradient(listOf(accent, secondary))),
+            .background(VelnoColors.BackgroundDeep),
         contentAlignment = Alignment.Center,
     ) {
+        // Blooming glow behind the mark.
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val center = Offset(size.width / 2f, size.height * 0.44f)
+            val radius = size.minDimension * 0.62f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        accent.copy(alpha = 0.32f * glowAlpha),
+                        secondary.copy(alpha = 0.12f * glowAlpha),
+                        Color.Transparent,
+                    ),
+                    center = center,
+                    radius = radius,
+                ),
+                radius = radius,
+                center = center,
+            )
+            // Faint diagonal horizon lines ground the mark in a dark scene.
+            for (i in 0..7) {
+                val y = size.height * (0.62f + i * 0.055f)
+                drawLine(
+                    color = Color.White.copy(alpha = 0.025f),
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y - size.height * 0.08f),
+                    strokeWidth = 1f,
+                )
+            }
+        }
+
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 modifier = Modifier
-                    .size(112.dp)
-                    .scale(scale)
-                    .clip(RoundedCornerShape(30.dp))
-                    .background(Color.White.copy(alpha = 0.16f)),
+                    .size(104.dp)
+                    .scale(logoScale)
+                    .alpha(logoAlpha)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(Brush.linearGradient(listOf(accent, secondary))),
                 contentAlignment = Alignment.Center,
             ) {
-                Canvas(modifier = Modifier.size(64.dp)) { drawVelnoLogo(size.width, size.height) }
+                Canvas(modifier = Modifier.size(58.dp)) { drawVelnoLogo(size.width, size.height) }
             }
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(20.dp))
             Text(
                 text = "Velno",
-                fontSize = 44.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                modifier = Modifier.alpha(alpha),
+                style = MaterialTheme.typography.displaySmall,
+                color = VelnoColors.OnSurface,
+                modifier = Modifier.alpha(textAlpha),
             )
             Text(
                 text = "YOUR VERSIONS. YOUR PROFILE.",
                 style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.8f),
+                color = VelnoColors.OnSurfaceVariant,
                 modifier = Modifier
-                    .alpha(alpha)
-                    .padding(top = 6.dp),
+                    .alpha(textAlpha)
+                    .padding(top = 4.dp),
             )
+            Spacer(Modifier.height(26.dp))
+            Box(
+                modifier = Modifier
+                    .width(140.dp)
+                    .height(3.dp)
+                    .clip(CircleShape)
+                    .background(VelnoColors.Border)
+                    .alpha(textAlpha),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(progress.coerceIn(0f, 1f))
+                        .clip(CircleShape)
+                        .background(Brush.horizontalGradient(listOf(accent, secondary))),
+                )
+            }
         }
     }
 }
@@ -206,6 +281,7 @@ private fun VelnoMain(
     onRetry: () -> Unit,
     settingsPresenter: SettingsPresenter,
     settings: VelnoSettings,
+    reducedMotion: Boolean = false,
 ) {
     val modsPresenter = remember { ModsPresenter(ModrinthApi(ModrinthClientFactory.create())) }
     val insets = WindowInsets.safeDrawing.asPaddingValues()
@@ -222,15 +298,20 @@ private fun VelnoMain(
             AnimatedContent(
                 targetState = state.selectedTab,
                 transitionSpec = {
-                    fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(150))
+                    if (reducedMotion) {
+                        fadeIn(animationSpec = tween(0)) togetherWith fadeOut(animationSpec = tween(0))
+                    } else {
+                        (fadeIn(animationSpec = tween(240)) + slideInHorizontally(animationSpec = tween(240)) { it / 28 }) togetherWith
+                            (fadeOut(animationSpec = tween(160)) + slideOutHorizontally(animationSpec = tween(160)) { -it / 34 })
+                    }
                 },
                 label = "tab-content",
             ) { tab ->
                 when (tab) {
-                    NavDestination.Home -> HomeScreen(state, onTabSelect = { presenter.selectTab(it) })
-                    NavDestination.Versions -> VersionsScreen(state, onSelect, onRetry)
-                    NavDestination.Mods -> ModsScreen(modsPresenter)
-                    NavDestination.Settings -> SettingsScreen(settings, settingsPresenter)
+                    NavDestination.Home -> HomeScreen(state, reducedMotion, onTabSelect = { presenter.selectTab(it) })
+                    NavDestination.Versions -> VersionsScreen(state, onSelect, onRetry, reducedMotion)
+                    NavDestination.Mods -> ModsScreen(modsPresenter, reducedMotion)
+                    NavDestination.Settings -> SettingsScreen(settings, settingsPresenter, reducedMotion)
                 }
             }
         }
@@ -253,54 +334,59 @@ private fun VelnoRail(
     NavigationRail(
         modifier = Modifier
             .fillMaxHeight()
-            .width(84.dp)
+            .width(86.dp)
             .padding(top = top, bottom = bottom)
             .verticalScroll(rememberScrollState()),
         containerColor = VelnoColors.BackgroundDeep,
     ) {
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         Box(
             modifier = Modifier
-                .size(42.dp)
+                .size(44.dp)
                 .align(Alignment.CenterHorizontally)
-                .clip(RoundedCornerShape(13.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(Brush.linearGradient(listOf(accent, secondary))),
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(modifier = Modifier.size(24.dp)) { drawVelnoLogo(size.width, size.height) }
+            Canvas(modifier = Modifier.size(25.dp)) { drawVelnoLogo(size.width, size.height) }
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(20.dp))
         NavDestination.entries.forEach { dest ->
             val selected = state.selectedTab == dest
+            val selection by animateFloatAsState(
+                targetValue = if (selected) 1f else 0f,
+                animationSpec = tween(220, easing = FastOutSlowInEasing),
+                label = "rail-selection-${dest.name}",
+            )
             NavigationRailItem(
                 selected = selected,
                 onClick = { presenter.selectTab(dest) },
                 icon = {
                     Box(
                         modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(if (selected) accent.copy(alpha = 0.16f) else Color.Transparent),
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.22f * selection), secondary.copy(alpha = 0.10f * selection)), endY = 400f))
+                            .border(1.dp, accent.copy(alpha = 0.28f * selection), RoundedCornerShape(14.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        NavIcon(dest, if (selected) accent else VelnoColors.OnSurfaceVariant)
-                        if (selected) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.CenterStart)
-                                    .width(3.dp)
-                                    .height(18.dp)
-                                    .clip(CircleShape)
-                                    .background(Brush.verticalGradient(listOf(accent, secondary))),
-                            )
-                        }
+                        NavIcon(dest, if (selected) accent else VelnoColors.OnSurfaceVariant.copy(alpha = 0.9f))
+                        // Gradient selection bar slides in from the left edge.
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .width(3.dp)
+                                .height((22.dp * selection))
+                                .clip(CircleShape)
+                                .background(Brush.verticalGradient(listOf(accent, secondary))),
+                        )
                     }
                 },
                 label = {
                     Text(
                         dest.label,
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                     )
                 },
                 colors = NavigationRailItemDefaults.colors(
@@ -312,10 +398,10 @@ private fun VelnoRail(
                 ),
             )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         Box(
             modifier = Modifier
-                .width(36.dp)
+                .width(40.dp)
                 .height(2.dp)
                 .align(Alignment.CenterHorizontally)
                 .clip(CircleShape)
@@ -341,44 +427,113 @@ private fun NavIcon(dest: NavDestination, tint: Color) {
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun HomeScreen(state: LibraryState, onTabSelect: (NavDestination) -> Unit) {
+private fun HomeScreen(state: LibraryState, reducedMotion: Boolean, onTabSelect: (NavDestination) -> Unit) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val stacked = maxWidth < 660.dp
         val selected = state.versions.firstOrNull { it.id == state.confirmedSelection }
+        val releases = state.versions.count { it.releaseChannel == ReleaseChannel.RELEASE }
+        val snapshots = state.versions.count { it.releaseChannel == ReleaseChannel.SNAPSHOT }
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 26.dp, vertical = 20.dp),
+                .padding(horizontal = 26.dp, vertical = 18.dp),
         ) {
             PageHeader(
                 title = "Home",
                 subtitle = "Your Minecraft, ready when you are.",
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
 
-            HeroCard(selected, onTabSelect = { onTabSelect(NavDestination.Versions) })
+            Box(modifier = Modifier.entrance(0, reducedMotion)) {
+                HeroCard(selected, onTabSelect = { onTabSelect(NavDestination.Versions) })
+            }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
+
             if (stacked) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    state.versions.take(3).forEach { VersionTile(state = state, version = it, onTabSelect = onTabSelect) }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    StatPillar("${state.versions.size}", "Versions", MaterialTheme.colorScheme.primary, Modifier.weight(1f).entrance(1, reducedMotion))
+                    StatPillar("$releases", "Releases", MaterialTheme.colorScheme.secondary, Modifier.weight(1f).entrance(2, reducedMotion))
+                    StatPillar("$snapshots", "Snapshots", VelnoColors.OnSurface, Modifier.weight(1f).entrance(3, reducedMotion))
                 }
                 Spacer(Modifier.height(12.dp))
-                LibraryStat(state)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    state.versions.take(3).forEachIndexed { i, v ->
+                        VersionTile(state, v, onTabSelect, Modifier.entrance(4 + i, reducedMotion))
+                    }
+                }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Column(
-                        modifier = Modifier.weight(1.6f),
+                        modifier = Modifier.weight(1.55f),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        state.versions.take(3).forEachIndexed { i, v ->
+                            VersionTile(state, v, onTabSelect, Modifier.entrance(1 + i, reducedMotion))
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        state.versions.take(3).forEach { VersionTile(state = state, version = it, onTabSelect = onTabSelect) }
-                    }
-                    Box(modifier = Modifier.weight(1f)) {
-                        LibraryStat(state)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().entrance(4, reducedMotion),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            StatPillar("${state.versions.size}", "Versions", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                            StatPillar("$releases", "Releases", MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().entrance(5, reducedMotion),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            StatPillar("$snapshots", "Snapshots", VelnoColors.OnSurface, Modifier.weight(1f))
+                            StatPillar(
+                                if (selected == null) "—" else "1",
+                                "Selected",
+                                MaterialTheme.colorScheme.primary,
+                                Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+/** Compact stat card with a colored top accent, used in the Home KPI grid. */
+@Composable
+private fun StatPillar(value: String, label: String, color: Color, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    val scale = rememberPressScale(interaction)
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = VelnoColors.Surface,
+        modifier = modifier
+            .cardInteraction(interaction, scale, 0f)
+            .border(1.dp, VelnoColors.Border, RoundedCornerShape(16.dp)),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Box(
+                modifier = Modifier
+                    .width(22.dp)
+                    .height(3.dp)
+                    .clip(CircleShape)
+                    .background(color),
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.headlineMedium,
+                color = VelnoColors.OnSurface,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = VelnoColors.OnSurfaceVariant,
+            )
         }
     }
 }
@@ -415,106 +570,142 @@ private fun PageHeader(title: String, subtitle: String, trailing: @Composable ((
 private fun HeroCard(version: VersionSummary?, onTabSelect: () -> Unit) {
     val accent = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
+    val interaction = remember { MutableInteractionSource() }
+    val scale = rememberPressScale(interaction, 0.995f)
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(Brush.linearGradient(listOf(accent, secondary))),
+            .clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(listOf(accent, secondary)))
+            .cardInteraction(interaction, scale, 0f),
     ) {
-        // Decorative arcs give the hero depth without images.
+        // Soft glow + concentric rings give the hero depth without images.
         Canvas(modifier = Modifier.matchParentSize()) {
-            drawCircle(Color.White.copy(alpha = 0.07f), radius = size.minDimension * 0.7f, center = Offset(size.width * 0.92f, size.height * 0.1f))
-            drawCircle(Color.White.copy(alpha = 0.05f), radius = size.minDimension * 0.45f, center = Offset(size.width * 0.78f, size.height * 0.95f))
+            val ringCenter = Offset(size.width * 0.86f, size.height * 0.25f)
+            drawCircle(Color.White.copy(alpha = 0.08f), radius = size.minDimension * 0.62f, center = ringCenter)
+            drawCircle(Color.White.copy(alpha = 0.06f), radius = size.minDimension * 0.42f, center = ringCenter)
+            drawCircle(Color.White.copy(alpha = 0.10f), radius = size.minDimension * 0.22f, center = ringCenter)
+            // Darkened footer band grounds the action row.
+            drawRect(
+                brush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.18f))),
+                topLeft = Offset(0f, size.height * 0.55f),
+                size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.45f),
+            )
         }
-        Row(
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 26.dp, vertical = 22.dp),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "ACTIVE VERSION",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White.copy(alpha = 0.8f),
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = version?.name ?: "No version selected",
-                    fontSize = 30.sp,
-                    lineHeight = 34.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.2f))
-                            .padding(horizontal = 10.dp, vertical = 3.dp),
-                    ) {
-                        Text(
-                            text = version?.releaseChannel?.let {
-                                if (it == ReleaseChannel.SNAPSHOT) "Snapshot" else "Release"
-                            } ?: "Not set",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.2f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
                     Text(
-                        text = if (version == null) "Choose one to get started" else "Saved locally · restored on launch",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.85f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = "ACTIVE PROFILE",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
                     )
                 }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = version?.releaseChannel?.let {
+                        if (it == ReleaseChannel.SNAPSHOT) "Snapshot build" else "Stable release"
+                    } ?: "Not configured",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.88f),
+                )
             }
-            Spacer(Modifier.width(16.dp))
-            Button(
-                onClick = onTabSelect,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.White,
-                    contentColor = accent,
-                ),
-            ) {
-                Text(if (version == null) "Pick a version" else "Change version", fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = version?.name ?: "No version selected",
+                style = MaterialTheme.typography.displaySmall,
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = if (version == null)
+                    "Pick a Minecraft version to give this profile a home. Your choice is stored on this device."
+                else "Saved locally on this device and restored automatically the next time Velno starts.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.9f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(18.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = onTabSelect,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.White,
+                        contentColor = accent,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text(
+                        if (version == null) "Choose a version" else "Change version",
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = if (version == null) "3 versions available" else "Profile ready",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.82f),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun VersionTile(state: LibraryState, version: VersionSummary, onTabSelect: (NavDestination) -> Unit) {
+private fun VersionTile(
+    state: LibraryState,
+    version: VersionSummary,
+    onTabSelect: (NavDestination) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val isActive = version.id == state.confirmedSelection
     val accent = if (version.releaseChannel == ReleaseChannel.SNAPSHOT) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = if (isActive) VelnoColors.SurfaceElevated else VelnoColors.Surface,
-        modifier = Modifier
+    val interaction = remember { MutableInteractionSource() }
+    val scale = rememberPressScale(interaction)
+    val hover = rememberHoverLift(interaction)
+
+    Box(
+        modifier = modifier
             .fillMaxWidth()
-            .clickable { onTabSelect(NavDestination.Versions) }
-            .border(
-                width = 1.dp,
-                color = if (isActive) accent.copy(alpha = 0.55f) else VelnoColors.Border,
-                shape = RoundedCornerShape(16.dp),
-            ),
+            .clip(RoundedCornerShape(16.dp))
+            .background(Brush.horizontalGradient(listOf(accent.copy(alpha = if (isActive) 0.18f else 0.06f), Color.Transparent)))
+            .background(VelnoColors.Surface)
+            .border(1.dp, if (isActive) accent.copy(alpha = 0.55f) else VelnoColors.Border, RoundedCornerShape(16.dp))
+            .cardInteraction(interaction, scale, hover)
+            .clickable(interactionSource = interaction, indication = null) { onTabSelect(NavDestination.Versions) },
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Vertical gradient bar instead of a blocky letter tile.
             Box(
                 modifier = Modifier
-                    .width(4.dp)
-                    .height(36.dp)
-                    .clip(CircleShape)
-                    .background(Brush.verticalGradient(listOf(accent, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)))),
-            )
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(Brush.linearGradient(listOf(accent, accent.copy(alpha = 0.55f)))),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = version.name.removePrefix("Minecraft ").take(2),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                )
+            }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -526,11 +717,13 @@ private fun VersionTile(state: LibraryState, version: VersionSummary, onTabSelec
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = if (isActive) "Active profile version" else "Tap to switch",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = VelnoColors.OnSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    text = when (version.releaseChannel) {
+                        ReleaseChannel.RELEASE -> "Stable release"
+                        ReleaseChannel.SNAPSHOT -> "Snapshot"
+                        ReleaseChannel.OLD -> "Legacy"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accent,
                 )
             }
             if (isActive) {
@@ -541,8 +734,14 @@ private fun VersionTile(state: LibraryState, version: VersionSummary, onTabSelec
                     color = accent,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.14f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .background(accent.copy(alpha = 0.16f))
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                )
+            } else {
+                Text(
+                    "View",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = VelnoColors.OnSurfaceVariant,
                 )
             }
         }
@@ -621,6 +820,7 @@ private fun VersionsScreen(
     state: LibraryState,
     onSelect: (String) -> Unit,
     onRetry: () -> Unit,
+    reducedMotion: Boolean,
 ) {
     Column(
         modifier = Modifier
@@ -661,12 +861,13 @@ private fun VersionsScreen(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            items(state.versions, key = { it.id }) { version ->
+            itemsIndexed(state.versions, key = { _, v -> v.id }) { index, version ->
                 VersionCard(
                     version = version,
                     selected = version.id == state.confirmedSelection,
                     pending = version.id == state.pendingSelection,
                     onSelect = { onSelect(version.id) },
+                    modifier = Modifier.entrance(index, reducedMotion),
                 )
             }
         }
@@ -679,6 +880,7 @@ private fun VersionCard(
     selected: Boolean,
     pending: Boolean,
     onSelect: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val accent = if (version.releaseChannel == ReleaseChannel.SNAPSHOT) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
     val channelLabel = when (version.releaseChannel) {
@@ -686,13 +888,20 @@ private fun VersionCard(
         ReleaseChannel.SNAPSHOT -> "Snapshot"
         ReleaseChannel.OLD -> "Legacy"
     }
+    val interaction = remember { MutableInteractionSource() }
+    val scale = rememberPressScale(interaction)
+    val hover = rememberHoverLift(interaction)
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(if (selected) VelnoColors.SurfaceElevated else VelnoColors.Surface)
-            .border(1.dp, if (selected) accent.copy(alpha = 0.6f) else VelnoColors.Border, RoundedCornerShape(18.dp))
-            .clickable(onClick = onSelect),
+            .background(
+                if (selected) Brush.horizontalGradient(listOf(accent.copy(alpha = 0.22f), VelnoColors.SurfaceElevated))
+                else Brush.horizontalGradient(listOf(accent.copy(alpha = 0.07f), VelnoColors.Surface)),
+            )
+            .border(1.dp, if (selected) accent.copy(alpha = 0.65f) else VelnoColors.Border, RoundedCornerShape(18.dp))
+            .cardInteraction(interaction, scale, hover)
+            .clickable(interactionSource = interaction, indication = null, onClick = onSelect),
     ) {
         // Gradient edge marks the selected card instead of a full outline.
         Box(
@@ -755,7 +964,7 @@ private fun VersionCard(
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun ModsScreen(presenter: ModsPresenter) {
+private fun ModsScreen(presenter: ModsPresenter, reducedMotion: Boolean) {
     val state by presenter.state.collectAsState()
     val scope = rememberCoroutineScope()
 
@@ -881,9 +1090,7 @@ private fun ModsScreen(presenter: ModsPresenter) {
 
         when {
             state.isLoading && state.results.isEmpty() -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                }
+                ModsLoadingSkeleton(reducedMotion)
             }
             state.error != null && state.results.isEmpty() -> {
                 EmptyState("No connection to Modrinth", "Check your internet connection and retry.")
@@ -904,8 +1111,8 @@ private fun ModsScreen(presenter: ModsPresenter) {
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    items(state.results, key = { it.projectId }) { mod ->
-                        ModCard(mod)
+                    itemsIndexed(state.results, key = { _, m -> m.projectId }) { index, mod ->
+                        ModCard(mod, modifier = Modifier.entrance(index, reducedMotion))
                     }
                     if (state.hasMore) {
                         item {
@@ -963,12 +1170,53 @@ private fun EmptyState(title: String, subtitle: String) {
 }
 
 @Composable
-private fun ModCard(mod: ModrinthHit) {
+private fun ModsLoadingSkeleton(reducedMotion: Boolean) {
+    val shimmer = rememberShimmerBrush(reducedMotion)
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 310.dp),
+        modifier = Modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        userScrollEnabled = false,
+    ) {
+        items(6) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = VelnoColors.Surface,
+                modifier = Modifier.fillMaxWidth().border(1.dp, VelnoColors.Border, RoundedCornerShape(18.dp)),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(shimmer))
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Box(Modifier.fillMaxWidth(0.5f).height(13.dp).clip(CircleShape).background(shimmer))
+                            Spacer(Modifier.height(8.dp))
+                            Box(Modifier.fillMaxWidth(0.3f).height(10.dp).clip(CircleShape).background(shimmer))
+                            Spacer(Modifier.height(10.dp))
+                            Box(Modifier.fillMaxWidth(0.9f).height(10.dp).clip(CircleShape).background(shimmer))
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Box(Modifier.fillMaxWidth(0.45f).height(10.dp).clip(CircleShape).background(shimmer))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModCard(mod: ModrinthHit, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    val scale = rememberPressScale(interaction, 0.985f)
+    val hover = rememberHoverLift(interaction)
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = VelnoColors.Surface,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .cardInteraction(interaction, scale, hover)
+            .clickable(interactionSource = interaction, indication = null) {}
             .border(1.dp, VelnoColors.Border, RoundedCornerShape(18.dp)),
     ) {
         Column {
@@ -1068,37 +1316,37 @@ private fun formatCount(value: Long): String = when {
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun SettingsScreen(settings: VelnoSettings, presenter: SettingsPresenter) {
+private fun SettingsScreen(settings: VelnoSettings, presenter: SettingsPresenter, reducedMotion: Boolean) {
     val scope = rememberCoroutineScope()
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 26.dp, vertical = 20.dp),
+            .padding(horizontal = 26.dp, vertical = 18.dp),
     ) {
         PageHeader("Settings", "Personalize Velno and your Minecraft setup.")
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         BoxWithConstraints {
             if (maxWidth >= 820.dp) {
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        ProfileSection(settings)
-                        AppearanceSection(settings) { scope.launch { presenter.setAccent(it) } }
+                        Box(Modifier.entrance(0, reducedMotion)) { ProfileSection(settings) }
+                        Box(Modifier.entrance(2, reducedMotion)) { MinecraftSection(settings, presenter, scope) }
                     }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        MinecraftSection(settings, presenter, scope)
-                        LauncherSection()
-                        AboutSection()
+                        Box(Modifier.entrance(1, reducedMotion)) { AppearanceSection(settings) { scope.launch { presenter.setAccent(it) } } }
+                        Box(Modifier.entrance(3, reducedMotion)) { LauncherSection() }
+                        Box(Modifier.entrance(4, reducedMotion)) { AboutSection() }
                     }
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    ProfileSection(settings)
-                    AppearanceSection(settings) { scope.launch { presenter.setAccent(it) } }
-                    MinecraftSection(settings, presenter, scope)
-                    LauncherSection()
-                    AboutSection()
+                    Box(Modifier.entrance(0, reducedMotion)) { ProfileSection(settings) }
+                    Box(Modifier.entrance(1, reducedMotion)) { AppearanceSection(settings) { scope.launch { presenter.setAccent(it) } } }
+                    Box(Modifier.entrance(2, reducedMotion)) { MinecraftSection(settings, presenter, scope) }
+                    Box(Modifier.entrance(3, reducedMotion)) { LauncherSection() }
+                    Box(Modifier.entrance(4, reducedMotion)) { AboutSection() }
                 }
             }
         }
@@ -1212,7 +1460,7 @@ private fun AppearanceSection(settings: VelnoSettings, onAccent: (AccentColor) -
             Column(modifier = Modifier.weight(1f)) {
                 Text("Accent color", style = MaterialTheme.typography.bodyMedium, color = VelnoColors.OnSurface)
                 Text(
-                    "Tints highlights, icons and the navigation rail.",
+                    "Tints highlights, icons, the hero card and the navigation rail.",
                     style = MaterialTheme.typography.bodySmall,
                     color = VelnoColors.OnSurfaceVariant,
                 )
