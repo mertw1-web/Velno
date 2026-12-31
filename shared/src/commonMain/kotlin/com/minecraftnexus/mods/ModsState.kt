@@ -1,5 +1,6 @@
 package com.minecraftnexus.mods
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -10,15 +11,18 @@ data class ModsState(
     val loader: String? = null,
     val results: List<ModrinthHit> = emptyList(),
     val isLoading: Boolean = false,
+    val hasSearched: Boolean = false,
     val error: String? = null,
     val offset: Int = 0,
     val totalHits: Int = 0,
     val hasMore: Boolean = false,
 )
 
-class ModsPresenter(private val api: ModrinthApi) {
+class ModsPresenter(private val api: ModrinthService) {
     private val _state = MutableStateFlow(ModsState())
     val state: StateFlow<ModsState> = _state.asStateFlow()
+
+    private var requestGeneration = 0
 
     fun setQuery(value: String) {
         _state.value = _state.value.copy(query = value)
@@ -33,8 +37,15 @@ class ModsPresenter(private val api: ModrinthApi) {
     }
 
     suspend fun search() {
+        val generation = ++requestGeneration
         val current = _state.value
-        _state.value = current.copy(isLoading = true, error = null, offset = 0, results = emptyList())
+        _state.value = current.copy(
+            isLoading = true,
+            error = null,
+            offset = 0,
+            results = emptyList(),
+            hasMore = false,
+        )
         try {
             val resp = api.search(
                 query = current.query,
@@ -42,22 +53,35 @@ class ModsPresenter(private val api: ModrinthApi) {
                 loader = current.loader,
                 offset = 0,
             )
+            if (generation != requestGeneration) return
             _state.value = _state.value.copy(
                 isLoading = false,
+                hasSearched = true,
                 results = resp.hits,
                 offset = resp.hits.size,
                 totalHits = resp.totalHits,
                 hasMore = resp.hits.size < resp.totalHits,
+                error = null,
             )
+        } catch (e: CancellationException) {
+            if (generation == requestGeneration) {
+                _state.value = _state.value.copy(isLoading = false)
+            }
+            throw e
         } catch (e: Exception) {
-            _state.value = _state.value.copy(isLoading = false, error = e.message ?: "Network error")
+            if (generation != requestGeneration) return
+            _state.value = _state.value.copy(
+                isLoading = false,
+                hasSearched = true,
+                error = e.message ?: "Network error",
+            )
         }
     }
 
     suspend fun loadMore() {
         val current = _state.value
         if (current.isLoading || !current.hasMore) return
-        _state.value = current.copy(isLoading = true)
+        _state.value = current.copy(isLoading = true, error = null)
         try {
             val resp = api.search(
                 query = current.query,
@@ -72,8 +96,14 @@ class ModsPresenter(private val api: ModrinthApi) {
                 totalHits = resp.totalHits,
                 hasMore = current.offset + resp.hits.size < resp.totalHits,
             )
+        } catch (e: CancellationException) {
+            _state.value = _state.value.copy(isLoading = false)
+            throw e
         } catch (e: Exception) {
-            _state.value = _state.value.copy(isLoading = false, error = e.message ?: "Network error")
+            _state.value = _state.value.copy(
+                isLoading = false,
+                error = e.message ?: "Network error",
+            )
         }
     }
 

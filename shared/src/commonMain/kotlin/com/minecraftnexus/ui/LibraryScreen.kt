@@ -10,8 +10,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +34,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,6 +44,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,6 +64,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -68,6 +74,7 @@ import com.minecraftnexus.mods.ModrinthHit
 import com.minecraftnexus.mods.ModsPresenter
 import com.minecraftnexus.mods.ModrinthClientFactory
 import com.minecraftnexus.mods.ModrinthApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -182,11 +189,19 @@ private fun VelnoMain(
             }
             Spacer(Modifier.height(20.dp))
             NavDestination.entries.forEach { dest ->
+                val selected = state.selectedTab == dest
                 NavigationRailItem(
-                    selected = state.selectedTab == dest,
+                    selected = selected,
                     onClick = { presenter.selectTab(dest) },
-                    icon = { NavIcon(dest) },
+                    icon = { NavIcon(dest, if (selected) VelnoColors.Purple else VelnoColors.OnSurfaceVariant) },
                     label = { Text(dest.label, style = MaterialTheme.typography.labelSmall) },
+                    colors = NavigationRailItemDefaults.colors(
+                        selectedIconColor = VelnoColors.Purple,
+                        selectedTextColor = VelnoColors.Purple,
+                        indicatorColor = VelnoColors.Purple.copy(alpha = 0.18f),
+                        unselectedIconColor = VelnoColors.OnSurfaceVariant,
+                        unselectedTextColor = VelnoColors.OnSurfaceVariant,
+                    ),
                 )
                 Spacer(Modifier.height(4.dp))
             }
@@ -221,167 +236,187 @@ private fun VelnoMain(
 }
 
 @Composable
-private fun NavIcon(dest: NavDestination) {
+private fun NavIcon(dest: NavDestination, tint: Color) {
     Canvas(modifier = Modifier.size(22.dp)) {
         when (dest) {
-            NavDestination.Home -> drawHomeIcon()
-            NavDestination.Versions -> drawVersionsIcon()
-            NavDestination.Mods -> drawModsIcon()
-            NavDestination.Settings -> drawSettingsIcon()
+            NavDestination.Home -> drawHomeIcon(tint)
+            NavDestination.Versions -> drawVersionsIcon(tint)
+            NavDestination.Mods -> drawModsIcon(tint)
+            NavDestination.Settings -> drawSettingsIcon(tint)
         }
     }
 }
 
 @Composable
 private fun HomeScreen(state: LibraryState, onTabSelect: (NavDestination) -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-    ) {
-        Text(
-            text = "Home",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = "Welcome back. Your profile is saved locally.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = VelnoColors.OnSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
-        )
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val stacked = maxWidth < 640.dp
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+        ) {
+            Text(
+                text = "Home",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "Welcome back. Your profile is saved locally.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = VelnoColors.OnSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp, bottom = 14.dp),
+            )
 
-        Row(
+            if (stacked) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    FeaturedCard(state, onTabSelect)
+                    ProfileCard(state)
+                    CatalogCard(state)
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Box(modifier = Modifier.weight(1.4f)) {
+                        FeaturedCard(state, onTabSelect)
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        ProfileCard(state)
+                        CatalogCard(state)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeaturedCard(state: LibraryState, onTabSelect: (NavDestination) -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 200.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                .background(VelnoColors.brandGradient, RoundedCornerShape(18.dp))
+                .padding(22.dp),
         ) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier
-                    .weight(1.4f)
-                    .height(220.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(VelnoColors.brandGradient, RoundedCornerShape(20.dp))
-                        .padding(24.dp),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "ACTIVE VERSION",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Column {
-                            Text(
-                                text = state.confirmedSelection?.let { id ->
-                                    state.versions.firstOrNull { it.id == id }?.name
-                                } ?: "No version selected",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = if (state.confirmedSelection == null)
-                                    "Pick a version on the Versions tab to get started."
-                                else "Saved locally and restored on launch.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.85f),
-                                modifier = Modifier.padding(top = 6.dp),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Button(onClick = { onTabSelect(NavDestination.Versions) }) {
-                            Text("Choose version")
-                        }
-                    }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "ACTIVE VERSION",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = state.confirmedSelection?.let { id ->
+                        state.versions.firstOrNull { it.id == id }?.name
+                    } ?: "No version selected",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (state.confirmedSelection == null)
+                        "Pick a version on the Versions tab to get started."
+                    else "Saved locally and restored on launch.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.85f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Button(onClick = { onTabSelect(NavDestination.Versions) }) {
+                    Text("Choose version")
                 }
             }
+        }
+    }
+}
 
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .widthIn(max = 360.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = VelnoColors.Surface,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        Text(
-                            text = "Profile",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "Selected: ${state.confirmedSelection ?: "None"}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = VelnoColors.OnSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = "Storage: local to this device",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = VelnoColors.OnSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                        if (state.warning != null) {
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = "Profile warning present. See Versions tab.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = VelnoColors.Surface,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        Text(
-                            text = "Catalog",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "${state.versions.size} versions available",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = VelnoColors.OnSurfaceVariant,
-                        )
-                        Text(
-                            text = "${state.versions.count { it.releaseChannel == com.minecraftnexus.core.catalog.ReleaseChannel.RELEASE }} release, " +
-                                "${state.versions.count { it.releaseChannel == com.minecraftnexus.core.catalog.ReleaseChannel.SNAPSHOT }} snapshot",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = VelnoColors.OnSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+@Composable
+private fun ProfileCard(state: LibraryState) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = VelnoColors.Surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, VelnoColors.SurfaceElevated, RoundedCornerShape(18.dp)),
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Text(
+                text = "Profile",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = state.confirmedSelection ?: "None selected",
+                style = MaterialTheme.typography.bodyLarge,
+                color = VelnoColors.OnSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "Stored locally on this device",
+                style = MaterialTheme.typography.bodySmall,
+                color = VelnoColors.OnSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            if (state.warning != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Profile warning present. See Versions tab.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun CatalogCard(state: LibraryState) {
+    val releases = state.versions.count { it.releaseChannel == com.minecraftnexus.core.catalog.ReleaseChannel.RELEASE }
+    val snapshots = state.versions.count { it.releaseChannel == com.minecraftnexus.core.catalog.ReleaseChannel.SNAPSHOT }
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = VelnoColors.Surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, VelnoColors.SurfaceElevated, RoundedCornerShape(18.dp)),
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Text(
+                text = "Catalog",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "${state.versions.size} versions available",
+                style = MaterialTheme.typography.bodyLarge,
+                color = VelnoColors.OnSurfaceVariant,
+            )
+            Text(
+                text = "$releases release, $snapshots snapshot",
+                style = MaterialTheme.typography.bodySmall,
+                color = VelnoColors.OnSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
     }
 }
@@ -537,6 +572,18 @@ private fun ModsScreen(presenter: ModsPresenter) {
     val state by presenter.state.collectAsState()
     val scope = rememberCoroutineScope()
 
+    // Load a first page as soon as the tab opens.
+    LaunchedEffect(Unit) {
+        if (!state.hasSearched) presenter.search()
+    }
+    // Live search while typing (debounced).
+    LaunchedEffect(state.query) {
+        if (state.query.isNotBlank()) {
+            delay(450)
+            presenter.search()
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -547,12 +594,19 @@ private fun ModsScreen(presenter: ModsPresenter) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = "Mods",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            Column {
+                Text(
+                    text = "Mods",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "Browse Modrinth",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = VelnoColors.OnSurfaceVariant,
+                )
+            }
             Spacer(Modifier.weight(1f))
             Button(onClick = { scope.launch { presenter.refresh() } }) {
                 Text("Refresh")
@@ -560,35 +614,80 @@ private fun ModsScreen(presenter: ModsPresenter) {
         }
         Spacer(Modifier.height(12.dp))
 
-        OutlinedTextField(
-            value = state.query,
-            onValueChange = { presenter.setQuery(it) },
-            label = { Text("Search Modrinth") },
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            OutlinedTextField(
+                value = state.query,
+                onValueChange = { presenter.setQuery(it) },
+                label = { Text("Search Modrinth") },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { scope.launch { presenter.search() } }),
+            )
+            Button(onClick = { scope.launch { presenter.search() } }) {
+                Text("Search")
+            }
+        }
         Spacer(Modifier.height(8.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             listOf("1.21.4", "1.20.6").forEach { v ->
                 FilterChip(
                     selected = state.minecraftVersion == v,
-                    onClick = { presenter.setMinecraftVersion(if (state.minecraftVersion == v) null else v) },
+                    onClick = {
+                        presenter.setMinecraftVersion(if (state.minecraftVersion == v) null else v)
+                        scope.launch { presenter.search() }
+                    },
                     label = { Text(v) },
                 )
             }
             listOf("fabric", "forge", "neoforge", "quilt").forEach { l ->
                 FilterChip(
                     selected = state.loader == l,
-                    onClick = { presenter.setLoader(if (state.loader == l) null else l) },
+                    onClick = {
+                        presenter.setLoader(if (state.loader == l) null else l)
+                        scope.launch { presenter.search() }
+                    },
                     label = { Text(l.replaceFirstChar { it.uppercase() }) },
                 )
             }
-            Button(onClick = { scope.launch { presenter.search() } }) {
-                Text("Search")
-            }
         }
         Spacer(Modifier.height(12.dp))
+
+        if (state.error != null) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = VelnoColors.SurfaceElevated,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "Could not load mods from Modrinth: ${state.error}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(onClick = { scope.launch { presenter.refresh() } }) {
+                        Text("Retry")
+                    }
+                }
+            }
+        }
 
         when {
             state.isLoading && state.results.isEmpty() -> {
@@ -598,21 +697,35 @@ private fun ModsScreen(presenter: ModsPresenter) {
             }
             state.error != null && state.results.isEmpty() -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Network error: ${state.error}", color = MaterialTheme.colorScheme.error)
-                        Spacer(Modifier.height(8.dp))
-                        Button(onClick = { scope.launch { presenter.refresh() } }) { Text("Retry") }
-                    }
+                    Text("No connection to Modrinth.", color = VelnoColors.OnSurfaceVariant)
+                }
+            }
+            !state.hasSearched -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Type a mod name or press Search.", color = VelnoColors.OnSurfaceVariant)
                 }
             }
             state.results.isEmpty() -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("No mods found.", color = VelnoColors.OnSurfaceVariant)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            "No mods found.",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = if (state.query.isBlank()) "Try a different filter."
+                            else "No results for \"${state.query}\".",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = VelnoColors.OnSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                 }
             }
             else -> {
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 280.dp),
+                    columns = GridCells.Adaptive(minSize = 300.dp),
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -644,14 +757,23 @@ private fun ModCard(mod: ModrinthHit) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = VelnoColors.Surface,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, VelnoColors.SurfaceElevated, RoundedCornerShape(16.dp)),
     ) {
         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            AsyncImage(
-                model = mod.iconLink,
-                contentDescription = mod.title,
-                modifier = Modifier.size(56.dp),
-            )
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .background(VelnoColors.SurfaceElevated, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                AsyncImage(
+                    model = mod.iconLink,
+                    contentDescription = mod.title,
+                    modifier = Modifier.size(48.dp),
+                )
+            }
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -670,17 +792,34 @@ private fun ModCard(mod: ModrinthHit) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp),
                 )
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "by ${mod.author}  •  ${mod.downloads} downloads",
+                    text = "by ${mod.author}  •  ${formatCount(mod.downloads)} downloads",
                     style = MaterialTheme.typography.labelSmall,
                     color = VelnoColors.OnSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val supported = mod.versions.take(3).joinToString(", ")
+                if (supported.isNotBlank()) {
+                    Text(
+                        text = "Supports $supported" + if (mod.versions.size > 3) " +${mod.versions.size - 3}" else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = VelnoColors.Purple,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
             }
         }
     }
+}
+
+private fun formatCount(value: Long): String = when {
+    value >= 1_000_000 -> "${value / 1_000_000}.${(value % 1_000_000) / 100_000}M"
+    value >= 1_000 -> "${value / 1_000}.${(value % 1_000) / 100}K"
+    else -> value.toString()
 }
 
 @Composable
@@ -804,42 +943,42 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawVelnoLogo(w: Fl
     )
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHomeIcon() {
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHomeIcon(tint: Color) {
     val w = size.width
     val h = size.height
-    drawLine(color = VelnoColors.OnSurfaceVariant, start = Offset(w * 0.5f, h * 0.15f), end = Offset(w * 0.2f, h * 0.5f), strokeWidth = 2.5f, cap = StrokeCap.Round)
-    drawLine(color = VelnoColors.OnSurfaceVariant, start = Offset(w * 0.5f, h * 0.15f), end = Offset(w * 0.8f, h * 0.5f), strokeWidth = 2.5f, cap = StrokeCap.Round)
-    drawLine(color = VelnoColors.OnSurfaceVariant, start = Offset(w * 0.25f, h * 0.5f), end = Offset(w * 0.25f, h * 0.85f), strokeWidth = 2.5f, cap = StrokeCap.Round)
-    drawLine(color = VelnoColors.OnSurfaceVariant, start = Offset(w * 0.75f, h * 0.5f), end = Offset(w * 0.75f, h * 0.85f), strokeWidth = 2.5f, cap = StrokeCap.Round)
-    drawLine(color = VelnoColors.OnSurfaceVariant, start = Offset(w * 0.25f, h * 0.85f), end = Offset(w * 0.75f, h * 0.85f), strokeWidth = 2.5f, cap = StrokeCap.Round)
+    drawLine(color = tint, start = Offset(w * 0.5f, h * 0.15f), end = Offset(w * 0.2f, h * 0.5f), strokeWidth = 2.5f, cap = StrokeCap.Round)
+    drawLine(color = tint, start = Offset(w * 0.5f, h * 0.15f), end = Offset(w * 0.8f, h * 0.5f), strokeWidth = 2.5f, cap = StrokeCap.Round)
+    drawLine(color = tint, start = Offset(w * 0.25f, h * 0.5f), end = Offset(w * 0.25f, h * 0.85f), strokeWidth = 2.5f, cap = StrokeCap.Round)
+    drawLine(color = tint, start = Offset(w * 0.75f, h * 0.5f), end = Offset(w * 0.75f, h * 0.85f), strokeWidth = 2.5f, cap = StrokeCap.Round)
+    drawLine(color = tint, start = Offset(w * 0.25f, h * 0.85f), end = Offset(w * 0.75f, h * 0.85f), strokeWidth = 2.5f, cap = StrokeCap.Round)
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawVersionsIcon() {
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawVersionsIcon(tint: Color) {
     val w = size.width
     val h = size.height
     for (y in listOf(0.30f, 0.50f, 0.70f)) {
-        drawLine(color = VelnoColors.OnSurfaceVariant, start = Offset(w * 0.2f, h * y), end = Offset(w * 0.8f, h * y), strokeWidth = 2.5f, cap = StrokeCap.Round)
+        drawLine(color = tint, start = Offset(w * 0.2f, h * y), end = Offset(w * 0.8f, h * y), strokeWidth = 2.5f, cap = StrokeCap.Round)
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawModsIcon() {
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawModsIcon(tint: Color) {
     val w = size.width
     val h = size.height
     drawRoundRect(
-        color = VelnoColors.OnSurfaceVariant,
+        color = tint,
         topLeft = Offset(w * 0.18f, h * 0.18f),
         size = androidx.compose.ui.geometry.Size(w * 0.64f, h * 0.64f),
         cornerRadius = androidx.compose.ui.geometry.CornerRadius(4f, 4f),
         style = androidx.compose.ui.graphics.drawscope.Stroke(2.5f),
     )
-    drawLine(color = VelnoColors.OnSurfaceVariant, start = Offset(w * 0.32f, h * 0.18f), end = Offset(w * 0.32f, h * 0.42f), strokeWidth = 2.5f, cap = StrokeCap.Round)
+    drawLine(color = tint, start = Offset(w * 0.32f, h * 0.18f), end = Offset(w * 0.32f, h * 0.42f), strokeWidth = 2.5f, cap = StrokeCap.Round)
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSettingsIcon() {
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSettingsIcon(tint: Color) {
     val w = size.width
     val h = size.height
     val cx = w * 0.5f
     val cy = h * 0.5f
-    drawCircle(color = VelnoColors.OnSurfaceVariant, radius = w * 0.30f, center = Offset(cx, cy), style = androidx.compose.ui.graphics.drawscope.Stroke(2.5f))
-    drawCircle(color = VelnoColors.OnSurfaceVariant, radius = w * 0.12f, center = Offset(cx, cy))
+    drawCircle(color = tint, radius = w * 0.30f, center = Offset(cx, cy), style = androidx.compose.ui.graphics.drawscope.Stroke(2.5f))
+    drawCircle(color = tint, radius = w * 0.12f, center = Offset(cx, cy))
 }
