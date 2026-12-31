@@ -15,22 +15,31 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +48,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,17 +58,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.minecraftnexus.core.catalog.VersionSummary
 import com.minecraftnexus.core.profile.ProfileRepository
-import kotlinx.coroutines.delay
+import com.minecraftnexus.mods.ModrinthHit
+import com.minecraftnexus.mods.ModsPresenter
+import com.minecraftnexus.mods.ModrinthClientFactory
+import com.minecraftnexus.mods.ModrinthApi
+import kotlinx.coroutines.launch
 
-/**
- * Velno launcher shell: splash -> landscape main with a left navigation rail.
- *
- * Stateless where possible: the caller owns the [LibraryPresenter] and persists
- * through it; this composable only renders [state].
- */
 @Composable
 fun VelnoApp(
     presenter: LibraryPresenter,
@@ -71,7 +81,7 @@ fun VelnoApp(
 
     LaunchedEffect(presenter, reducedMotion) {
         presenter.start()
-        if (!reducedMotion) delay(1200)
+        if (!reducedMotion) kotlinx.coroutines.delay(1200)
         splashVisible = false
     }
 
@@ -153,16 +163,22 @@ private fun VelnoMain(
     onSelect: (String) -> Unit,
     onRetry: () -> Unit,
 ) {
+    val modsPresenter = remember { ModsPresenter(ModrinthApi(ModrinthClientFactory.create())) }
+    val insets = WindowInsets.safeDrawing.asPaddingValues()
+
     Row(modifier = Modifier.fillMaxSize()) {
         NavigationRail(
-            modifier = Modifier.fillMaxHeight().width(96.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .width(92.dp)
+                .padding(top = insets.calculateTopPadding(), bottom = insets.calculateBottomPadding()),
             containerColor = VelnoColors.Surface,
         ) {
-            Spacer(Modifier.height(16.dp))
-            Canvas(modifier = Modifier.size(40.dp).align(Alignment.CenterHorizontally)) {
+            Spacer(Modifier.height(12.dp))
+            Canvas(modifier = Modifier.size(36.dp).align(Alignment.CenterHorizontally)) {
                 drawVelnoLogo(size.width, size.height)
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(20.dp))
             NavDestination.entries.forEach { dest ->
                 NavigationRailItem(
                     selected = state.selectedTab == dest,
@@ -170,17 +186,19 @@ private fun VelnoMain(
                     icon = { NavIcon(dest) },
                     label = { Text(dest.label, style = MaterialTheme.typography.labelSmall) },
                 )
+                Spacer(Modifier.height(4.dp))
             }
         }
         HorizontalDivider(
-            modifier = Modifier.fillMaxHeight().width(1.dp),
+            modifier = Modifier.fillMaxSize().width(1.dp),
             color = VelnoColors.SurfaceElevated,
         )
         Box(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxHeight()
-                .background(VelnoColors.Background),
+                .fillMaxSize()
+                .background(VelnoColors.Background)
+                .padding(insets),
         ) {
             AnimatedContent(
                 targetState = state.selectedTab,
@@ -192,7 +210,7 @@ private fun VelnoMain(
                 when (tab) {
                     NavDestination.Home -> HomeScreen(state, onTabSelect = { presenter.selectTab(it) })
                     NavDestination.Versions -> VersionsScreen(state, onSelect, onRetry)
-                    NavDestination.Mods -> ModsScreen()
+                    NavDestination.Mods -> ModsScreen(modsPresenter)
                     NavDestination.Settings -> SettingsScreen(state)
                 }
             }
@@ -202,7 +220,7 @@ private fun VelnoMain(
 
 @Composable
 private fun NavIcon(dest: NavDestination) {
-    Canvas(modifier = Modifier.size(24.dp)) {
+    Canvas(modifier = Modifier.size(22.dp)) {
         when (dest) {
             NavDestination.Home -> drawHomeIcon()
             NavDestination.Versions -> drawVersionsIcon()
@@ -217,11 +235,12 @@ private fun HomeScreen(state: LibraryState, onTabSelect: (NavDestination) -> Uni
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(28.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
     ) {
         Text(
             text = "Home",
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -229,28 +248,26 @@ private fun HomeScreen(state: LibraryState, onTabSelect: (NavDestination) -> Uni
             text = "Welcome back. Your profile is saved locally.",
             style = MaterialTheme.typography.bodyMedium,
             color = VelnoColors.OnSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp, bottom = 20.dp),
+            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
         )
 
         Row(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
+                .fillMaxWidth()
+                .heightIn(min = 200.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Featured selected version
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = VelnoColors.Surface,
                 modifier = Modifier
-                    .weight(1.5f)
-                    .fillMaxHeight(),
+                    .weight(1.4f)
+                    .height(220.dp),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(VelnoColors.brandGradient, RoundedCornerShape(20.dp))
-                        .padding(28.dp),
+                        .padding(24.dp),
                 ) {
                     Column(
                         modifier = Modifier.fillMaxSize(),
@@ -267,9 +284,11 @@ private fun HomeScreen(state: LibraryState, onTabSelect: (NavDestination) -> Uni
                                 text = state.confirmedSelection?.let { id ->
                                     state.versions.firstOrNull { it.id == id }?.name
                                 } ?: "No version selected",
-                                style = MaterialTheme.typography.headlineLarge,
+                                style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = if (state.confirmedSelection == null)
@@ -277,7 +296,9 @@ private fun HomeScreen(state: LibraryState, onTabSelect: (NavDestination) -> Uni
                                 else "Saved locally and restored on launch.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color.White.copy(alpha = 0.85f),
-                                modifier = Modifier.padding(top = 8.dp),
+                                modifier = Modifier.padding(top = 6.dp),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Button(onClick = { onTabSelect(NavDestination.Versions) }) {
@@ -290,15 +311,13 @@ private fun HomeScreen(state: LibraryState, onTabSelect: (NavDestination) -> Uni
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+                    .widthIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = VelnoColors.Surface,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
                         Text(
@@ -312,6 +331,8 @@ private fun HomeScreen(state: LibraryState, onTabSelect: (NavDestination) -> Uni
                             text = "Selected: ${state.confirmedSelection ?: "None"}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = VelnoColors.OnSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = "Storage: local to this device",
@@ -332,9 +353,7 @@ private fun HomeScreen(state: LibraryState, onTabSelect: (NavDestination) -> Uni
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = VelnoColors.Surface,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
                         Text(
@@ -355,6 +374,8 @@ private fun HomeScreen(state: LibraryState, onTabSelect: (NavDestination) -> Uni
                             style = MaterialTheme.typography.bodySmall,
                             color = VelnoColors.OnSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -372,11 +393,11 @@ private fun VersionsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(28.dp),
+            .padding(24.dp),
     ) {
         Text(
             text = "Versions",
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -400,7 +421,7 @@ private fun VersionsScreen(
         }
 
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 320.dp),
+            columns = GridCells.Adaptive(minSize = 300.dp),
             modifier = Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -444,12 +465,12 @@ private fun VersionCard(
                 shape = RoundedCornerShape(18.dp),
             )
             .clickable(onClick = onSelect)
-            .padding(20.dp),
+            .padding(18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(52.dp)
                     .background(channelColor, RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -460,13 +481,15 @@ private fun VersionCard(
                     color = Color.White,
                 )
             }
-            Spacer(Modifier.width(18.dp))
+            Spacer(Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = version.name,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = channelLabel,
@@ -479,24 +502,26 @@ private fun VersionCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = VelnoColors.OnSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (selected) {
                 Spacer(Modifier.width(12.dp))
-                Canvas(modifier = Modifier.size(28.dp)) {
+                Canvas(modifier = Modifier.size(24.dp)) {
                     val canvasSize = size
                     drawLine(
                         color = VelnoColors.Purple,
                         start = Offset(canvasSize.width * 0.2f, canvasSize.height * 0.55f),
                         end = Offset(canvasSize.width * 0.45f, canvasSize.height * 0.8f),
-                        strokeWidth = 3.5f,
+                        strokeWidth = 3f,
                         cap = StrokeCap.Round,
                     )
                     drawLine(
                         color = VelnoColors.Purple,
                         start = Offset(canvasSize.width * 0.45f, canvasSize.height * 0.8f),
                         end = Offset(canvasSize.width * 0.8f, canvasSize.height * 0.25f),
-                        strokeWidth = 3.5f,
+                        strokeWidth = 3f,
                         cap = StrokeCap.Round,
                     )
                 }
@@ -506,47 +531,150 @@ private fun VersionCard(
 }
 
 @Composable
-private fun ModsScreen() {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
+private fun ModsScreen(presenter: ModsPresenter) {
+    val state by presenter.state.collectAsState()
+    val scope = rememberCoroutineScope()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Canvas(modifier = Modifier.size(80.dp)) {
-                val canvasSize = size
-                drawRoundRect(
-                    color = VelnoColors.OnSurfaceVariant,
-                    topLeft = Offset(canvasSize.width * 0.12f, canvasSize.height * 0.12f),
-                    size = androidx.compose.ui.geometry.Size(canvasSize.width * 0.76f, canvasSize.height * 0.76f),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(12f, 12f),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(3f),
-                )
-                drawLine(
-                    color = VelnoColors.OnSurfaceVariant,
-                    start = Offset(canvasSize.width * 0.30f, canvasSize.height * 0.12f),
-                    end = Offset(canvasSize.width * 0.30f, canvasSize.height * 0.42f),
-                    strokeWidth = 3f,
-                    cap = StrokeCap.Round,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Mods",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.weight(1f))
+            Button(onClick = { scope.launch { presenter.refresh() } }) {
+                Text("Refresh")
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        OutlinedTextField(
+            value = state.query,
+            onValueChange = { presenter.setQuery(it) },
+            label = { Text("Search Modrinth") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+        )
+        Spacer(Modifier.height(8.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("1.21.4", "1.20.6").forEach { v ->
+                FilterChip(
+                    selected = state.minecraftVersion == v,
+                    onClick = { presenter.setMinecraftVersion(if (state.minecraftVersion == v) null else v) },
+                    label = { Text(v) },
                 )
             }
-            Spacer(Modifier.height(20.dp))
-            Text("Mods", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text(
-                "Mod management is coming soon.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = VelnoColors.OnSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp),
+            listOf("fabric", "forge", "neoforge", "quilt").forEach { l ->
+                FilterChip(
+                    selected = state.loader == l,
+                    onClick = { presenter.setLoader(if (state.loader == l) null else l) },
+                    label = { Text(l.replaceFirstChar { it.uppercase() }) },
+                )
+            }
+            Button(onClick = { scope.launch { presenter.search() } }) {
+                Text("Search")
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        when {
+            state.isLoading && state.results.isEmpty() -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+            state.error != null && state.results.isEmpty() -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Network error: ${state.error}", color = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.height(8.dp))
+                        Button(onClick = { scope.launch { presenter.refresh() } }) { Text("Retry") }
+                    }
+                }
+            }
+            state.results.isEmpty() -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("No mods found.", color = VelnoColors.OnSurfaceVariant)
+                }
+            }
+            else -> {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 280.dp),
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    items(state.results, key = { it.projectId }) { mod ->
+                        ModCard(mod)
+                    }
+                    if (state.hasMore) {
+                        item {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                if (state.isLoading) {
+                                    CircularProgressIndicator()
+                                } else {
+                                    Button(onClick = { scope.launch { presenter.loadMore() } }) {
+                                        Text("Load more")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModCard(mod: ModrinthHit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = VelnoColors.Surface,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            AsyncImage(
+                model = mod.iconLink,
+                contentDescription = mod.title,
+                modifier = Modifier.size(56.dp),
             )
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = VelnoColors.SurfaceElevated,
-                modifier = Modifier.padding(top = 16.dp),
-            ) {
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    "Coming soon",
-                    style = MaterialTheme.typography.labelMedium,
+                    text = mod.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = mod.description,
+                    style = MaterialTheme.typography.bodySmall,
                     color = VelnoColors.OnSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Text(
+                    text = "by ${mod.author}  •  ${mod.downloads} downloads",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = VelnoColors.OnSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -558,11 +686,11 @@ private fun SettingsScreen(state: LibraryState) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(28.dp),
+            .padding(24.dp),
     ) {
         Text(
             text = "Settings",
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -575,14 +703,14 @@ private fun SettingsScreen(state: LibraryState) {
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = VelnoColors.Surface,
                 modifier = Modifier.weight(1f),
             ) {
-                Column(modifier = Modifier.padding(24.dp)) {
+                Column(modifier = Modifier.padding(20.dp)) {
                     Text(
                         "Profile",
                         style = MaterialTheme.typography.titleMedium,
@@ -612,7 +740,7 @@ private fun SettingsScreen(state: LibraryState) {
                 color = VelnoColors.Surface,
                 modifier = Modifier.weight(1f),
             ) {
-                Column(modifier = Modifier.padding(24.dp)) {
+                Column(modifier = Modifier.padding(20.dp)) {
                     Text(
                         "About",
                         style = MaterialTheme.typography.titleMedium,
@@ -677,54 +805,18 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawVelnoLogo(w: Fl
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHomeIcon() {
     val w = size.width
     val h = size.height
-    drawLine(
-        color = VelnoColors.OnSurfaceVariant,
-        start = Offset(w * 0.5f, h * 0.15f),
-        end = Offset(w * 0.2f, h * 0.5f),
-        strokeWidth = 2.5f,
-        cap = StrokeCap.Round,
-    )
-    drawLine(
-        color = VelnoColors.OnSurfaceVariant,
-        start = Offset(w * 0.5f, h * 0.15f),
-        end = Offset(w * 0.8f, h * 0.5f),
-        strokeWidth = 2.5f,
-        cap = StrokeCap.Round,
-    )
-    drawLine(
-        color = VelnoColors.OnSurfaceVariant,
-        start = Offset(w * 0.25f, h * 0.5f),
-        end = Offset(w * 0.25f, h * 0.85f),
-        strokeWidth = 2.5f,
-        cap = StrokeCap.Round,
-    )
-    drawLine(
-        color = VelnoColors.OnSurfaceVariant,
-        start = Offset(w * 0.75f, h * 0.5f),
-        end = Offset(w * 0.75f, h * 0.85f),
-        strokeWidth = 2.5f,
-        cap = StrokeCap.Round,
-    )
-    drawLine(
-        color = VelnoColors.OnSurfaceVariant,
-        start = Offset(w * 0.25f, h * 0.85f),
-        end = Offset(w * 0.75f, h * 0.85f),
-        strokeWidth = 2.5f,
-        cap = StrokeCap.Round,
-    )
+    drawLine(color = VelnoColors.OnSurfaceVariant, start = Offset(w * 0.5f, h * 0.15f), end = Offset(w * 0.2f, h * 0.5f), strokeWidth = 2.5f, cap = StrokeCap.Round)
+    drawLine(color = VelnoColors.OnSurfaceVariant, start = Offset(w * 0.5f, h * 0.15f), end = Offset(w * 0.8f, h * 0.5f), strokeWidth = 2.5f, cap = StrokeCap.Round)
+    drawLine(color = VelnoColors.OnSurfaceVariant, start = Offset(w * 0.25f, h * 0.5f), end = Offset(w * 0.25f, h * 0.85f), strokeWidth = 2.5f, cap = StrokeCap.Round)
+    drawLine(color = VelnoColors.OnSurfaceVariant, start = Offset(w * 0.75f, h * 0.5f), end = Offset(w * 0.75f, h * 0.85f), strokeWidth = 2.5f, cap = StrokeCap.Round)
+    drawLine(color = VelnoColors.OnSurfaceVariant, start = Offset(w * 0.25f, h * 0.85f), end = Offset(w * 0.75f, h * 0.85f), strokeWidth = 2.5f, cap = StrokeCap.Round)
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawVersionsIcon() {
     val w = size.width
     val h = size.height
     for (y in listOf(0.30f, 0.50f, 0.70f)) {
-        drawLine(
-            color = VelnoColors.OnSurfaceVariant,
-            start = Offset(w * 0.2f, h * y),
-            end = Offset(w * 0.8f, h * y),
-            strokeWidth = 2.5f,
-            cap = StrokeCap.Round,
-        )
+        drawLine(color = VelnoColors.OnSurfaceVariant, start = Offset(w * 0.2f, h * y), end = Offset(w * 0.8f, h * y), strokeWidth = 2.5f, cap = StrokeCap.Round)
     }
 }
 
@@ -738,13 +830,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawModsIcon() {
         cornerRadius = androidx.compose.ui.geometry.CornerRadius(4f, 4f),
         style = androidx.compose.ui.graphics.drawscope.Stroke(2.5f),
     )
-    drawLine(
-        color = VelnoColors.OnSurfaceVariant,
-        start = Offset(w * 0.32f, h * 0.18f),
-        end = Offset(w * 0.32f, h * 0.42f),
-        strokeWidth = 2.5f,
-        cap = StrokeCap.Round,
-    )
+    drawLine(color = VelnoColors.OnSurfaceVariant, start = Offset(w * 0.32f, h * 0.18f), end = Offset(w * 0.32f, h * 0.42f), strokeWidth = 2.5f, cap = StrokeCap.Round)
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSettingsIcon() {
@@ -752,16 +838,6 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSettingsIcon() 
     val h = size.height
     val cx = w * 0.5f
     val cy = h * 0.5f
-    drawCircle(
-        color = VelnoColors.OnSurfaceVariant,
-        radius = w * 0.30f,
-        center = Offset(cx, cy),
-        style = androidx.compose.ui.graphics.drawscope.Stroke(2.5f),
-    )
-    drawCircle(
-        color = VelnoColors.OnSurfaceVariant,
-        radius = w * 0.12f,
-        center = Offset(cx, cy),
-    )
+    drawCircle(color = VelnoColors.OnSurfaceVariant, radius = w * 0.30f, center = Offset(cx, cy), style = androidx.compose.ui.graphics.drawscope.Stroke(2.5f))
+    drawCircle(color = VelnoColors.OnSurfaceVariant, radius = w * 0.12f, center = Offset(cx, cy))
 }
-
