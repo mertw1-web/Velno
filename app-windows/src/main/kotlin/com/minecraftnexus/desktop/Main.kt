@@ -25,7 +25,7 @@ fun main() = application {
     Window(
         onCloseRequest = ::exitApplication,
         title = "Velno",
-        state = rememberWindowState(width = 960.dp, height = 680.dp),
+        state = rememberWindowState(width = 1280.dp, height = 720.dp),
     ) {
         VelnoTheme {
             VelnoDesktopApp()

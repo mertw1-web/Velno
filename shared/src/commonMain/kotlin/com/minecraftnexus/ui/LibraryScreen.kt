@@ -15,19 +15,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Button
-import androidx.compose.material3.Divider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
@@ -52,7 +54,7 @@ import com.minecraftnexus.core.profile.ProfileRepository
 import kotlinx.coroutines.delay
 
 /**
- * Velno launcher shell: splash -> main, with bottom navigation.
+ * Velno launcher shell: splash -> landscape main with a left navigation rail.
  *
  * Stateless where possible: the caller owns the [LibraryPresenter] and persists
  * through it; this composable only renders [state].
@@ -69,7 +71,7 @@ fun VelnoApp(
 
     LaunchedEffect(presenter, reducedMotion) {
         presenter.start()
-        if (!reducedMotion) delay(1500)
+        if (!reducedMotion) delay(1200)
         splashVisible = false
     }
 
@@ -79,7 +81,7 @@ fun VelnoApp(
             if (reducedMotion) {
                 fadeIn(animationSpec = tween(0)) togetherWith fadeOut(animationSpec = tween(0))
             } else {
-                fadeIn(animationSpec = tween(600)) togetherWith fadeOut(animationSpec = tween(600))
+                fadeIn(animationSpec = tween(500)) togetherWith fadeOut(animationSpec = tween(500))
             }
         },
         label = "splash-to-main",
@@ -101,12 +103,12 @@ fun VelnoApp(
 private fun VelnoSplash(reducedMotion: Boolean = false) {
     val scale by animateFloatAsState(
         targetValue = 1f,
-        animationSpec = if (reducedMotion) tween(0) else tween(700),
+        animationSpec = if (reducedMotion) tween(0) else tween(600),
         label = "splash-scale",
     )
     val alpha by animateFloatAsState(
         targetValue = 1f,
-        animationSpec = if (reducedMotion) tween(0) else tween(900),
+        animationSpec = if (reducedMotion) tween(0) else tween(800),
         label = "splash-alpha",
     )
 
@@ -117,19 +119,18 @@ private fun VelnoSplash(reducedMotion: Boolean = false) {
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            androidx.compose.foundation.Canvas(
+            Canvas(
                 modifier = Modifier
-                    .height(96.dp)
-                    .width(96.dp)
+                    .size(128.dp)
                     .scale(scale)
                     .alpha(alpha),
             ) {
                 drawVelnoLogo(size.width, size.height)
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(24.dp))
             Text(
                 text = "Velno",
-                style = MaterialTheme.typography.displaySmall,
+                style = MaterialTheme.typography.displayMedium,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
                 modifier = Modifier.alpha(alpha),
@@ -137,7 +138,7 @@ private fun VelnoSplash(reducedMotion: Boolean = false) {
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "Your versions. Your profile.",
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 color = Color.White.copy(alpha = 0.85f),
                 modifier = Modifier.alpha(alpha),
             )
@@ -152,106 +153,211 @@ private fun VelnoMain(
     onSelect: (String) -> Unit,
     onRetry: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
+    Row(modifier = Modifier.fillMaxSize()) {
+        NavigationRail(
+            modifier = Modifier.fillMaxHeight().width(96.dp),
+            containerColor = VelnoColors.Surface,
+        ) {
+            Spacer(Modifier.height(16.dp))
+            Canvas(modifier = Modifier.size(40.dp).align(Alignment.CenterHorizontally)) {
+                drawVelnoLogo(size.width, size.height)
+            }
+            Spacer(Modifier.height(24.dp))
+            NavDestination.entries.forEach { dest ->
+                NavigationRailItem(
+                    selected = state.selectedTab == dest,
+                    onClick = { presenter.selectTab(dest) },
+                    icon = { NavIcon(dest) },
+                    label = { Text(dest.label, style = MaterialTheme.typography.labelSmall) },
+                )
+            }
+        }
+        HorizontalDivider(
+            modifier = Modifier.fillMaxHeight().width(1.dp),
+            color = VelnoColors.SurfaceElevated,
+        )
         Box(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxHeight()
+                .background(VelnoColors.Background),
         ) {
-            when (state.selectedTab) {
-                BottomTab.Home -> HomeScreen(state)
-                BottomTab.Versions -> VersionsScreen(state, onSelect, onRetry)
-                BottomTab.Mods -> ModsScreen()
-                BottomTab.Settings -> SettingsScreen(state)
+            AnimatedContent(
+                targetState = state.selectedTab,
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(160))
+                },
+                label = "tab-content",
+            ) { tab ->
+                when (tab) {
+                    NavDestination.Home -> HomeScreen(state, onTabSelect = { presenter.selectTab(it) })
+                    NavDestination.Versions -> VersionsScreen(state, onSelect, onRetry)
+                    NavDestination.Mods -> ModsScreen()
+                    NavDestination.Settings -> SettingsScreen(state)
+                }
             }
         }
-        NavigationBar {
-            NavigationBarItem(
-                selected = state.selectedTab == BottomTab.Home,
-                onClick = { presenter.selectTab(BottomTab.Home) },
-                icon = { TabIcon { drawHomeIcon() } },
-                label = { Text("Home") },
-            )
-            NavigationBarItem(
-                selected = state.selectedTab == BottomTab.Versions,
-                onClick = { presenter.selectTab(BottomTab.Versions) },
-                icon = { TabIcon { drawVersionsIcon() } },
-                label = { Text("Versions") },
-            )
-            NavigationBarItem(
-                selected = state.selectedTab == BottomTab.Mods,
-                onClick = { presenter.selectTab(BottomTab.Mods) },
-                icon = { TabIcon { drawModsIcon() } },
-                label = { Text("Mods") },
-            )
-            NavigationBarItem(
-                selected = state.selectedTab == BottomTab.Settings,
-                onClick = { presenter.selectTab(BottomTab.Settings) },
-                icon = { TabIcon { drawSettingsIcon() } },
-                label = { Text("Settings") },
-            )
+    }
+}
+
+@Composable
+private fun NavIcon(dest: NavDestination) {
+    Canvas(modifier = Modifier.size(24.dp)) {
+        when (dest) {
+            NavDestination.Home -> drawHomeIcon()
+            NavDestination.Versions -> drawVersionsIcon()
+            NavDestination.Mods -> drawModsIcon()
+            NavDestination.Settings -> drawSettingsIcon()
         }
     }
 }
 
 @Composable
-private fun TabIcon(draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) {
-    androidx.compose.foundation.Canvas(modifier = Modifier.height(24.dp).width(24.dp)) {
-        draw()
-    }
-}
-
-@Composable
-private fun HomeScreen(state: LibraryState) {
+private fun HomeScreen(state: LibraryState, onTabSelect: (NavDestination) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(28.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .background(VelnoColors.brandGradient, RoundedCornerShape(2.dp)),
-        )
-        Spacer(Modifier.height(16.dp))
         Text(
-            "Velno",
-            style = MaterialTheme.typography.displaySmall,
+            text = "Home",
+            style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
-            "Your versions. Your profile.",
+            text = "Welcome back. Your profile is saved locally.",
             style = MaterialTheme.typography.bodyMedium,
             color = VelnoColors.OnSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp, bottom = 24.dp),
+            modifier = Modifier.padding(top = 4.dp, bottom = 20.dp),
         )
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = VelnoColors.Surface,
-            modifier = Modifier.fillMaxWidth(),
+
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
-                Text(
-                    "Selected version",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = VelnoColors.OnSurfaceVariant,
-                )
-                Text(
-                    text = state.confirmedSelection ?: "None",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                Text(
-                    text = if (state.confirmedSelection == null) "Pick one on the Versions tab."
-                    else "Saved locally and restored on launch.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = VelnoColors.OnSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
+            // Featured selected version
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = VelnoColors.Surface,
+                modifier = Modifier
+                    .weight(1.5f)
+                    .fillMaxHeight(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(VelnoColors.brandGradient, RoundedCornerShape(20.dp))
+                        .padding(28.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "ACTIVE VERSION",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Column {
+                            Text(
+                                text = state.confirmedSelection?.let { id ->
+                                    state.versions.firstOrNull { it.id == id }?.name
+                                } ?: "No version selected",
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                            )
+                            Text(
+                                text = if (state.confirmedSelection == null)
+                                    "Pick a version on the Versions tab to get started."
+                                else "Saved locally and restored on launch.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                        Button(onClick = { onTabSelect(NavDestination.Versions) }) {
+                            Text("Choose version")
+                        }
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = VelnoColors.Surface,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Text(
+                            text = "Profile",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Selected: ${state.confirmedSelection ?: "None"}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = VelnoColors.OnSurfaceVariant,
+                        )
+                        Text(
+                            text = "Storage: local to this device",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = VelnoColors.OnSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                        if (state.warning != null) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "Profile warning present. See Versions tab.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = VelnoColors.Surface,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Text(
+                            text = "Catalog",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "${state.versions.size} versions available",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = VelnoColors.OnSurfaceVariant,
+                        )
+                        Text(
+                            text = "${state.versions.count { it.releaseChannel == com.minecraftnexus.core.catalog.ReleaseChannel.RELEASE }} release, " +
+                                "${state.versions.count { it.releaseChannel == com.minecraftnexus.core.catalog.ReleaseChannel.SNAPSHOT }} snapshot",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = VelnoColors.OnSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
             }
         }
     }
@@ -266,26 +372,19 @@ private fun VersionsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(28.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .background(VelnoColors.brandGradient, RoundedCornerShape(2.dp)),
-        )
-        Spacer(Modifier.height(16.dp))
         Text(
-            "Versions",
-            style = MaterialTheme.typography.displaySmall,
+            text = "Versions",
+            style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
-            "Pick the version this profile uses.",
+            text = "Pick the version this profile uses.",
             style = MaterialTheme.typography.bodyMedium,
             color = VelnoColors.OnSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
         )
 
         state.warning?.let { ProfileWarning(it) }
@@ -297,16 +396,20 @@ private fun VersionsScreen(
                 modifier = Modifier.padding(bottom = 8.dp),
             )
             Button(onClick = onRetry) { Text("Retry save") }
+            Spacer(Modifier.height(8.dp))
         }
 
-        LazyColumn(
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 320.dp),
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(state.versions, key = { it.id }) { version ->
                 VersionCard(
                     version = version,
                     selected = version.id == state.confirmedSelection,
+                    pending = version.id == state.pendingSelection,
                     onSelect = { onSelect(version.id) },
                 )
             }
@@ -318,6 +421,7 @@ private fun VersionsScreen(
 private fun VersionCard(
     version: VersionSummary,
     selected: Boolean,
+    pending: Boolean,
     onSelect: () -> Unit,
 ) {
     val channelColor = when (version.releaseChannel) {
@@ -332,60 +436,67 @@ private fun VersionCard(
             .fillMaxWidth()
             .background(
                 if (selected) VelnoColors.SurfaceElevated else VelnoColors.Surface,
-                RoundedCornerShape(16.dp),
+                RoundedCornerShape(18.dp),
             )
             .border(
-                width = if (selected) 2.dp else 0.dp,
-                color = VelnoColors.Purple,
-                shape = RoundedCornerShape(16.dp),
+                width = if (selected) 2.dp else 1.dp,
+                color = if (selected) VelnoColors.Purple else VelnoColors.SurfaceElevated,
+                shape = RoundedCornerShape(18.dp),
             )
             .clickable(onClick = onSelect)
-            .padding(16.dp),
+            .padding(20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .height(48.dp)
-                    .width(48.dp)
-                    .background(channelColor, RoundedCornerShape(12.dp)),
+                    .size(56.dp)
+                    .background(channelColor, RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = version.releaseChannel.name.first().uppercase(),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                 )
             }
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(18.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = version.name,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = channelLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = channelColor,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+                Text(
+                    text = if (pending) "Saving..." else if (selected) "Active profile version" else "Tap to select",
                     style = MaterialTheme.typography.bodySmall,
                     color = VelnoColors.OnSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
                 )
             }
             if (selected) {
-                Canvas(modifier = Modifier.height(24.dp).width(24.dp)) {
+                Spacer(Modifier.width(12.dp))
+                Canvas(modifier = Modifier.size(28.dp)) {
                     val canvasSize = size
                     drawLine(
                         color = VelnoColors.Purple,
                         start = Offset(canvasSize.width * 0.2f, canvasSize.height * 0.55f),
                         end = Offset(canvasSize.width * 0.45f, canvasSize.height * 0.8f),
-                        strokeWidth = 3f,
+                        strokeWidth = 3.5f,
                         cap = StrokeCap.Round,
                     )
                     drawLine(
                         color = VelnoColors.Purple,
                         start = Offset(canvasSize.width * 0.45f, canvasSize.height * 0.8f),
                         end = Offset(canvasSize.width * 0.8f, canvasSize.height * 0.25f),
-                        strokeWidth = 3f,
+                        strokeWidth = 3.5f,
                         cap = StrokeCap.Round,
                     )
                 }
@@ -396,38 +507,49 @@ private fun VersionCard(
 
 @Composable
 private fun ModsScreen() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
     ) {
-        Canvas(modifier = Modifier.height(64.dp).width(64.dp)) {
-            val canvasSize = size
-            // Puzzle-ish icon: rounded square with a notch
-            drawRoundRect(
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Canvas(modifier = Modifier.size(80.dp)) {
+                val canvasSize = size
+                drawRoundRect(
+                    color = VelnoColors.OnSurfaceVariant,
+                    topLeft = Offset(canvasSize.width * 0.12f, canvasSize.height * 0.12f),
+                    size = androidx.compose.ui.geometry.Size(canvasSize.width * 0.76f, canvasSize.height * 0.76f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(12f, 12f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(3f),
+                )
+                drawLine(
+                    color = VelnoColors.OnSurfaceVariant,
+                    start = Offset(canvasSize.width * 0.30f, canvasSize.height * 0.12f),
+                    end = Offset(canvasSize.width * 0.30f, canvasSize.height * 0.42f),
+                    strokeWidth = 3f,
+                    cap = StrokeCap.Round,
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+            Text("Mods", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text(
+                "Mod management is coming soon.",
+                style = MaterialTheme.typography.bodyLarge,
                 color = VelnoColors.OnSurfaceVariant,
-                topLeft = Offset(canvasSize.width * 0.15f, canvasSize.height * 0.15f),
-                size = androidx.compose.ui.geometry.Size(canvasSize.width * 0.7f, canvasSize.height * 0.7f),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(10f, 10f),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(3f),
+                modifier = Modifier.padding(top = 8.dp),
             )
-            drawLine(
-                color = VelnoColors.OnSurfaceVariant,
-                start = Offset(canvasSize.width * 0.35f, canvasSize.height * 0.15f),
-                end = Offset(canvasSize.width * 0.35f, canvasSize.height * 0.4f),
-                strokeWidth = 3f,
-            )
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = VelnoColors.SurfaceElevated,
+                modifier = Modifier.padding(top = 16.dp),
+            ) {
+                Text(
+                    "Coming soon",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = VelnoColors.OnSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
         }
-        Spacer(Modifier.height(16.dp))
-        Text("Mods", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-        Text(
-            "Mod management is coming soon.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = VelnoColors.OnSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp),
-        )
     }
 }
 
@@ -436,57 +558,82 @@ private fun SettingsScreen(state: LibraryState) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(28.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .background(VelnoColors.brandGradient, RoundedCornerShape(2.dp)),
+        Text(
+            text = "Settings",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
         )
-        Spacer(Modifier.height(16.dp))
-        Text("Settings", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(24.dp))
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = VelnoColors.Surface,
+        Text(
+            text = "App and profile information.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = VelnoColors.OnSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp, bottom = 20.dp),
+        )
+
+        Row(
             modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
-                Text(
-                    "Profile",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = VelnoColors.OnSurfaceVariant,
-                )
-                Text(
-                    text = state.confirmedSelection ?: "None",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                Divider(modifier = Modifier.padding(vertical = 12.dp))
-                Text(
-                    "Storage",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = VelnoColors.OnSurfaceVariant,
-                )
-                Text(
-                    text = "Profile is saved locally on this device.",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = VelnoColors.Surface,
+                modifier = Modifier.weight(1f),
+            ) {
+                Column(modifier = Modifier.padding(24.dp)) {
+                    Text(
+                        "Profile",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+                    Text(
+                        text = "Selected version: ${state.confirmedSelection ?: "None"}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = VelnoColors.OnSurfaceVariant,
+                    )
+                    Text(
+                        text = "Profile is saved locally on this device.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = VelnoColors.OnSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    state.warning?.let {
+                        Spacer(Modifier.height(8.dp))
+                        ProfileWarning(it)
+                    }
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = VelnoColors.Surface,
+                modifier = Modifier.weight(1f),
+            ) {
+                Column(modifier = Modifier.padding(24.dp)) {
+                    Text(
+                        "About",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+                    Text(
+                        "Velno 0.1.0",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = VelnoColors.OnSurfaceVariant,
+                    )
+                    Text(
+                        "Unofficial launcher. Not affiliated with Mojang or Microsoft.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = VelnoColors.OnSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
             }
         }
-        Spacer(Modifier.height(16.dp))
-        Text(
-            "Velno 0.1.0",
-            style = MaterialTheme.typography.labelSmall,
-            color = VelnoColors.OnSurfaceVariant,
-        )
-        Text(
-            "Unofficial launcher. Not affiliated with Mojang or Microsoft.",
-            style = MaterialTheme.typography.labelSmall,
-            color = VelnoColors.OnSurfaceVariant,
-        )
     }
 }
 
@@ -504,9 +651,10 @@ private fun ProfileWarning(warning: ProfileRepository.LoadWarning) {
         message,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.error,
-        modifier = Modifier.padding(bottom = 12.dp),
     )
 }
+
+// ---------- drawing helpers ----------
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawVelnoLogo(w: Float, h: Float) {
     val stroke = w * 0.12f
@@ -616,3 +764,4 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSettingsIcon() 
         center = Offset(cx, cy),
     )
 }
+

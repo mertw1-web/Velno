@@ -37,8 +37,8 @@ class LibraryPresenterTest {
         val store = LocalInMemoryProfileStore()
         val p = presenter(store)
         p.start()
-        p.select("nexus-1.21")
-        assertEquals("nexus-1.21", p.state.value.confirmedSelection)
+        p.select("mc-1.21.4")
+        assertEquals("mc-1.21.4", p.state.value.confirmedSelection)
         assertNull(p.state.value.pendingSelection)
         assertFalse(p.state.value.saveFailed)
     }
@@ -51,15 +51,15 @@ class LibraryPresenterTest {
     @Test
     fun retryCommitsTheFailedVersionNotThePreviousSelection() = runTest {
         val store = LocalInMemoryProfileStore(
-            ProfileLoadResult.Loaded(Profile(Profile.CURRENT_SCHEMA_VERSION, "nexus-1.20")),
+            ProfileLoadResult.Loaded(Profile(Profile.CURRENT_SCHEMA_VERSION, "mc-1.20.6")),
         )
         val p = presenter(store)
         p.start()
-        assertEquals("nexus-1.20", p.state.value.confirmedSelection)
+        assertEquals("mc-1.20.6", p.state.value.confirmedSelection)
 
         store.failSaves = true
-        p.select("nexus-1.21")
-        assertEquals("nexus-1.20", p.state.value.confirmedSelection)
+        p.select("mc-1.21.4")
+        assertEquals("mc-1.20.6", p.state.value.confirmedSelection)
         assertTrue(p.state.value.saveFailed)
 
         store.failSaves = false
@@ -67,9 +67,9 @@ class LibraryPresenterTest {
         p.retry()
 
         assertEquals(writesBefore + 1, store.saveCount)
-        // The failed version, not "nexus-1.20", is what gets committed.
-        assertEquals("nexus-1.21", store.savedProfile?.selectedVersionId)
-        assertEquals("nexus-1.21", p.state.value.confirmedSelection)
+        // The failed version, not "mc-1.20.6", is what gets committed.
+        assertEquals("mc-1.21.4", store.savedProfile?.selectedVersionId)
+        assertEquals("mc-1.21.4", p.state.value.confirmedSelection)
         assertFalse(p.state.value.saveFailed)
     }
 
@@ -82,7 +82,7 @@ class LibraryPresenterTest {
         val store = LocalInMemoryProfileStore(failSaves = true)
         val p = presenter(store)
         p.start()
-        p.select("nexus-1.20")
+        p.select("mc-1.20.6")
         assertTrue(p.state.value.saveFailed)
         assertNull(p.state.value.confirmedSelection)
         assertEquals(0, store.saveCount)
@@ -91,8 +91,8 @@ class LibraryPresenterTest {
         p.retry()
 
         assertEquals(1, store.saveCount)
-        assertEquals("nexus-1.20", store.savedProfile?.selectedVersionId)
-        assertEquals("nexus-1.20", p.state.value.confirmedSelection)
+        assertEquals("mc-1.20.6", store.savedProfile?.selectedVersionId)
+        assertEquals("mc-1.20.6", p.state.value.confirmedSelection)
         assertFalse(p.state.value.saveFailed)
     }
 
@@ -120,24 +120,24 @@ class LibraryPresenterTest {
         val p = presenter(store)
         p.start()
 
-        p.select("nexus-1.20")
+        p.select("mc-1.20.6")
         assertTrue(p.state.value.saveFailed)
-        p.select("nexus-1.22-snap")
+        p.select("mc-1.21.5-snap")
         assertTrue(p.state.value.saveFailed)
         assertEquals(0, store.saveCount)
 
         // Retry targets the most recent failure only.
         store.failSaves = false
         p.retry()
-        assertEquals("nexus-1.22-snap", store.savedProfile?.selectedVersionId)
+        assertEquals("mc-1.21.5-snap", store.savedProfile?.selectedVersionId)
 
         // After a success there is nothing failed; selecting again and failing, then
         // retrying, must not resurrect an older failed version.
         store.failSaves = true
-        p.select("nexus-1.21")
+        p.select("mc-1.21.4")
         store.failSaves = false
         p.retry()
-        assertEquals("nexus-1.21", store.savedProfile?.selectedVersionId)
+        assertEquals("mc-1.21.4", store.savedProfile?.selectedVersionId)
 
         // And a plain retry once everything succeeded does nothing.
         val writes = store.saveCount

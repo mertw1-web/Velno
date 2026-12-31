@@ -6,7 +6,7 @@ import com.minecraftnexus.core.profile.ProfileRepository
 /**
  * Bottom navigation destinations for the Velno shell.
  */
-enum class BottomTab(val label: String) {
+enum class NavDestination(val label: String) {
     Home("Home"),
     Versions("Versions"),
     Mods("Mods"),
@@ -18,7 +18,7 @@ data class LibraryState(
     val versions: List<VersionSummary>,
     val confirmedSelection: String?,
     val pendingSelection: String? = null,
-    val selectedTab: BottomTab = BottomTab.Home,
+    val selectedTab: NavDestination = NavDestination.Home,
     val warning: ProfileRepository.LoadWarning? = null,
     val saveFailed: Boolean = false,
 )

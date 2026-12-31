@@ -25,8 +25,8 @@ class LibraryPresenter(
 
     private var pendingId: String? = null
 
-    /** Switch the active bottom-navigation destination (no persistence involved). */
-    fun selectTab(tab: BottomTab) {
+    /** Switch the active navigation destination (no persistence involved). */
+    fun selectTab(tab: NavDestination) {
         _state.value = _state.value.copy(selectedTab = tab)
     }
 
