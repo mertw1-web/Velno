@@ -2,7 +2,9 @@ package com.minecraftnexus.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -83,6 +85,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -123,7 +126,7 @@ fun VelnoApp(
     LaunchedEffect(presenter, settingsPresenter) {
         settingsPresenter.start()
         presenter.start()
-        if (!motionReduced) delay(1250)
+        if (!motionReduced) delay(1550)
         splashVisible = false
     }
 
@@ -133,7 +136,7 @@ fun VelnoApp(
             if (motionReduced) {
                 fadeIn(animationSpec = tween(0)) togetherWith fadeOut(animationSpec = tween(0))
             } else {
-                fadeIn(animationSpec = tween(420)) togetherWith fadeOut(animationSpec = tween(360))
+                fadeIn(animationSpec = tween(460)) togetherWith fadeOut(animationSpec = tween(320))
             }
         },
         label = "splash-to-main",
@@ -159,36 +162,46 @@ fun VelnoApp(
  * behind the mark, the logo scales in, the wordmark fades up, and a thin loading
  * bar fills. Content starts immediately underneath so nothing is blocked.
  */
+/**
+ * Branded launch intro, about 1.6 s, driven by one [Animatable] timeline so every
+ * element provably progresses in order:
+ *
+ *  0.00-0.45  atmospheric light bloom fades in
+ *  0.12-0.50  logo scales up, fades in and settles upward
+ *  0.42-0.70  wordmark fades and rises in
+ *  0.58-0.82  tagline fades in
+ *  0.40-1.00  gradient loading segment sweeps across the track continuously
+ */
 @Composable
 private fun VelnoSplash(reducedMotion: Boolean = false) {
     val accent = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
+    val timeline = remember { Animatable(0f) }
 
-    val logoScale by animateFloatAsState(
-        targetValue = 1f,
-        animationSpec = if (reducedMotion) tween(0) else tween(620, easing = FastOutSlowInEasing),
-        label = "splash-logo-scale",
-    )
-    val logoAlpha by animateFloatAsState(
-        targetValue = 1f,
-        animationSpec = if (reducedMotion) tween(0) else tween(420),
-        label = "splash-logo-alpha",
-    )
-    val textAlpha by animateFloatAsState(
-        targetValue = 1f,
-        animationSpec = if (reducedMotion) tween(0) else tween(420, delayMillis = 260),
-        label = "splash-text-alpha",
-    )
-    val glowAlpha by animateFloatAsState(
-        targetValue = 0.85f,
-        animationSpec = if (reducedMotion) tween(0) else tween(700, delayMillis = 60),
-        label = "splash-glow-alpha",
-    )
-    val progress by animateFloatAsState(
-        targetValue = 1f,
-        animationSpec = if (reducedMotion) tween(0) else tween(1050, delayMillis = 140, easing = FastOutSlowInEasing),
-        label = "splash-progress",
-    )
+    LaunchedEffect(reducedMotion) {
+        if (reducedMotion) {
+            timeline.snapTo(1f)
+        } else {
+            timeline.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 1600, easing = LinearEasing),
+            )
+        }
+    }
+    val t = timeline.value
+    fun eased(start: Float, end: Float): Float {
+        val p = ((t - start) / (end - start)).coerceIn(0f, 1f)
+        return FastOutSlowInEasing.transform(p)
+    }
+
+    val glow = eased(0.00f, 0.45f)
+    val logoT = eased(0.12f, 0.50f)
+    val wordT = eased(0.42f, 0.70f)
+    val tagT = eased(0.58f, 0.82f)
+    val barTrack = eased(0.30f, 0.50f)
+    // Sweeping loading segment: repeats twice across the remaining timeline.
+    val sweepRaw = ((t - 0.40f) / 0.30f).coerceIn(0f, 1f)
+    val sweep = sweepRaw * 2f % 1f
 
     Box(
         modifier = Modifier
@@ -196,15 +209,14 @@ private fun VelnoSplash(reducedMotion: Boolean = false) {
             .background(VelnoColors.BackgroundDeep),
         contentAlignment = Alignment.Center,
     ) {
-        // Blooming glow behind the mark.
         Canvas(modifier = Modifier.matchParentSize()) {
-            val center = Offset(size.width / 2f, size.height * 0.44f)
-            val radius = size.minDimension * 0.62f
+            val center = Offset(size.width / 2f, size.height * 0.42f)
+            val radius = size.minDimension * (0.35f + 0.35f * glow)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        accent.copy(alpha = 0.32f * glowAlpha),
-                        secondary.copy(alpha = 0.12f * glowAlpha),
+                        accent.copy(alpha = 0.38f * glow),
+                        secondary.copy(alpha = 0.16f * glow),
                         Color.Transparent,
                     ),
                     center = center,
@@ -213,13 +225,12 @@ private fun VelnoSplash(reducedMotion: Boolean = false) {
                 radius = radius,
                 center = center,
             )
-            // Faint diagonal horizon lines ground the mark in a dark scene.
             for (i in 0..7) {
-                val y = size.height * (0.62f + i * 0.055f)
+                val y = size.height * (0.86f - i * 0.05f)
                 drawLine(
-                    color = Color.White.copy(alpha = 0.025f),
+                    color = accent.copy(alpha = 0.05f * glow),
                     start = Offset(0f, y),
-                    end = Offset(size.width, y - size.height * 0.08f),
+                    end = Offset(size.width, y - size.height * 0.10f),
                     strokeWidth = 1f,
                 )
             }
@@ -229,8 +240,12 @@ private fun VelnoSplash(reducedMotion: Boolean = false) {
             Box(
                 modifier = Modifier
                     .size(104.dp)
-                    .scale(logoScale)
-                    .alpha(logoAlpha)
+                    .graphicsLayer {
+                        scaleX = 0.55f + 0.45f * logoT
+                        scaleY = 0.55f + 0.45f * logoT
+                        alpha = logoT
+                        translationY = (1f - logoT) * 36f
+                    }
                     .clip(RoundedCornerShape(28.dp))
                     .background(Brush.linearGradient(listOf(accent, secondary))),
                 contentAlignment = Alignment.Center,
@@ -242,32 +257,48 @@ private fun VelnoSplash(reducedMotion: Boolean = false) {
                 text = "Velno",
                 style = MaterialTheme.typography.displaySmall,
                 color = VelnoColors.OnSurface,
-                modifier = Modifier.alpha(textAlpha),
+                modifier = Modifier.graphicsLayer {
+                    alpha = wordT
+                    translationY = (1f - wordT) * 18f
+                },
             )
             Text(
                 text = "YOUR VERSIONS. YOUR PROFILE.",
                 style = MaterialTheme.typography.labelMedium,
                 color = VelnoColors.OnSurfaceVariant,
                 modifier = Modifier
-                    .alpha(textAlpha)
-                    .padding(top = 4.dp),
+                    .padding(top = 4.dp)
+                    .graphicsLayer { alpha = tagT },
             )
             Spacer(Modifier.height(26.dp))
+            // Loading track that grows in, then a gradient segment sweeps across it.
             Box(
                 modifier = Modifier
-                    .width(140.dp)
-                    .height(3.dp)
+                    .width((140.dp * barTrack))
+                    .height(4.dp)
                     .clip(CircleShape)
                     .background(VelnoColors.Border)
-                    .alpha(textAlpha),
+                    .graphicsLayer { alpha = barTrack },
             ) {
+                val segmentFraction = 0.38f
                 Box(
                     modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(progress.coerceIn(0f, 1f))
-                        .clip(CircleShape)
-                        .background(Brush.horizontalGradient(listOf(accent, secondary))),
-                )
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .graphicsLayer {
+                            val trackWidth = size.width
+                            val seg = trackWidth * segmentFraction
+                            translationX = sweep * (trackWidth - seg)
+                        },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(segmentFraction)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(Brush.horizontalGradient(listOf(accent, secondary))),
+                    )
+                }
             }
         }
     }
@@ -572,93 +603,125 @@ private fun HeroCard(version: VersionSummary?, onTabSelect: () -> Unit) {
     val secondary = MaterialTheme.colorScheme.secondary
     val interaction = remember { MutableInteractionSource() }
     val scale = rememberPressScale(interaction, 0.995f)
+    val channel = version?.releaseChannel ?: ReleaseChannel.RELEASE
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .background(Brush.linearGradient(listOf(accent, secondary)))
+            .background(VelnoColors.Surface)
             .cardInteraction(interaction, scale, 0f),
     ) {
-        // Soft glow + concentric rings give the hero depth without images.
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val ringCenter = Offset(size.width * 0.86f, size.height * 0.25f)
-            drawCircle(Color.White.copy(alpha = 0.08f), radius = size.minDimension * 0.62f, center = ringCenter)
-            drawCircle(Color.White.copy(alpha = 0.06f), radius = size.minDimension * 0.42f, center = ringCenter)
-            drawCircle(Color.White.copy(alpha = 0.10f), radius = size.minDimension * 0.22f, center = ringCenter)
-            // Darkened footer band grounds the action row.
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.18f))),
-                topLeft = Offset(0f, size.height * 0.55f),
-                size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.45f),
-            )
-        }
-        Column(
+        // Original Minecraft-inspired voxel horizon rendered in the active accent.
+        VoxelLandscape(
+            modifier = Modifier.matchParentSize(),
+            skyTop = accent.copy(alpha = 0.85f),
+            skyBottom = secondary.copy(alpha = 0.92f),
+            terrain = Color(0xFF141A38),
+            terrainLight = Color(0xFF243066),
+            grass = if (channel == ReleaseChannel.SNAPSHOT) secondary else Color(0xFF3DDC97),
+        )
+        // Left-side readability scrim.
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xD90E1226), Color(0x730E1226), Color.Transparent),
+                    ),
+                ),
+        )
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 26.dp, vertical = 22.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.16f))
+                            .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = "ACTIVE PROFILE",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = when (channel) {
+                            ReleaseChannel.RELEASE -> "Stable release"
+                            ReleaseChannel.SNAPSHOT -> "Snapshot build"
+                            ReleaseChannel.OLD -> "Legacy release"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.88f),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = version?.name ?: "No version selected",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = if (version == null)
+                        "Pick a Minecraft version to give this profile a home. Your choice is stored on this device."
+                    else "Saved locally on this device and restored automatically the next time Velno starts.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.9f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(18.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Button(
+                        onClick = onTabSelect,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White,
+                            contentColor = accent,
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text(
+                            if (version == null) "Choose a version" else "Change version",
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        text = "Profile data stays on this device",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.78f),
+                    )
+                }
+            }
+            Spacer(Modifier.width(18.dp))
+            // Floating voxel block: changes colour with the selected release channel.
+            Box(contentAlignment = Alignment.Center) {
                 Box(
                     modifier = Modifier
+                        .size(118.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.2f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = "ACTIVE PROFILE",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = version?.releaseChannel?.let {
-                        if (it == ReleaseChannel.SNAPSHOT) "Snapshot build" else "Stable release"
-                    } ?: "Not configured",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.88f),
+                        .background(
+                            Brush.radialGradient(
+                                listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
+                            ),
+                        ),
                 )
-            }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = version?.name ?: "No version selected",
-                style = MaterialTheme.typography.displaySmall,
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = if (version == null)
-                    "Pick a Minecraft version to give this profile a home. Your choice is stored on this device."
-                else "Saved locally on this device and restored automatically the next time Velno starts.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.9f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(18.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(
-                    onClick = onTabSelect,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White,
-                        contentColor = accent,
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Text(
-                        if (version == null) "Choose a version" else "Change version",
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = if (version == null) "3 versions available" else "Profile ready",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.82f),
+                ChannelCube(
+                    channel = channel,
+                    secondary = secondary,
+                    modifier = Modifier.size(96.dp),
                 )
             }
         }
@@ -694,16 +757,15 @@ private fun VersionTile(
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(40.dp)
                     .clip(RoundedCornerShape(11.dp))
-                    .background(Brush.linearGradient(listOf(accent, accent.copy(alpha = 0.55f)))),
+                    .background(accent.copy(alpha = 0.10f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = version.name.removePrefix("Minecraft ").take(2),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                ChannelCube(
+                    channel = version.releaseChannel,
+                    secondary = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(28.dp),
                 )
             }
             Spacer(Modifier.width(12.dp))
@@ -941,7 +1003,13 @@ private fun VersionCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            ChannelCube(
+                channel = version.releaseChannel,
+                secondary = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(56.dp),
+            )
             if (selected) {
+                Spacer(Modifier.width(14.dp))
                 Box(
                     modifier = Modifier
                         .size(28.dp)
@@ -1278,15 +1346,57 @@ private fun ModCard(mod: ModrinthHit, modifier: Modifier = Modifier) {
                     color = VelnoColors.OnSurfaceVariant,
                     fontWeight = FontWeight.SemiBold,
                 )
-                if (mod.versions.isNotEmpty()) {
-                    Spacer(Modifier.weight(1f))
+                if (mod.categories.isNotEmpty()) {
+                    Spacer(Modifier.width(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        mod.categories.take(2).forEach { category ->
+                            Text(
+                                text = category,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            if (mod.versions.isNotEmpty()) {
+                HorizontalDivider(color = VelnoColors.Border)
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
-                        text = mod.versions.take(3).joinToString(" · "),
+                        text = "Minecraft",
                         style = MaterialTheme.typography.labelSmall,
                         color = VelnoColors.OnSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
+                    Spacer(Modifier.width(8.dp))
+                    mod.versions.take(4).forEach { v ->
+                        Text(
+                            text = v,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = VelnoColors.OnSurface,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .padding(end = 5.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(VelnoColors.SurfaceElevated)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                    if (mod.versions.size > 4) {
+                        Text(
+                            text = "+${mod.versions.size - 4}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = VelnoColors.OnSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
