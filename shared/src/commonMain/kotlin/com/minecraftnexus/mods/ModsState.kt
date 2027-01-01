@@ -9,6 +9,7 @@ data class ModsState(
     val query: String = "",
     val minecraftVersion: String? = null,
     val loader: String? = null,
+    val sort: ModSort = ModSort.RELEVANCE,
     val results: List<ModrinthHit> = emptyList(),
     val isLoading: Boolean = false,
     val hasSearched: Boolean = false,
@@ -16,6 +17,15 @@ data class ModsState(
     val offset: Int = 0,
     val totalHits: Int = 0,
     val hasMore: Boolean = false,
+    /** Popular mods for the discovery row; fetched once and cached in the presenter. */
+    val popular: List<ModrinthHit> = emptyList(),
+    val popularLoaded: Boolean = false,
+    /** Mod details overlay: null when closed. */
+    val detailId: String? = null,
+    val detail: ModrinthProject? = null,
+    val detailVersions: List<ModrinthVersion> = emptyList(),
+    val detailLoading: Boolean = false,
+    val detailError: String? = null,
 )
 
 class ModsPresenter(private val api: ModrinthService) {
@@ -23,6 +33,14 @@ class ModsPresenter(private val api: ModrinthService) {
     val state: StateFlow<ModsState> = _state.asStateFlow()
 
     private var requestGeneration = 0
+    private var detailGeneration = 0
+    private var popularRequested = false
+
+    /** True when the user is actively narrowing the catalog (query or filters). */
+    val isFiltering: Boolean
+        get() = _state.value.let {
+            it.query.isNotBlank() || it.minecraftVersion != null || it.loader != null
+        }
 
     fun setQuery(value: String) {
         _state.value = _state.value.copy(query = value)
@@ -34,6 +52,10 @@ class ModsPresenter(private val api: ModrinthService) {
 
     fun setLoader(value: String?) {
         _state.value = _state.value.copy(loader = value)
+    }
+
+    fun setSort(value: ModSort) {
+        _state.value = _state.value.copy(sort = value)
     }
 
     suspend fun search() {
@@ -52,6 +74,7 @@ class ModsPresenter(private val api: ModrinthService) {
                 minecraftVersion = current.minecraftVersion,
                 loader = current.loader,
                 offset = 0,
+                sort = current.sort,
             )
             if (generation != requestGeneration) return
             _state.value = _state.value.copy(
@@ -78,6 +101,22 @@ class ModsPresenter(private val api: ModrinthService) {
         }
     }
 
+    /** Loads the popular strip once; failures are silent because search still works without it. */
+    suspend fun loadPopular() {
+        if (popularRequested) return
+        popularRequested = true
+        try {
+            val resp = api.search(query = "", offset = 0, limit = 6, sort = ModSort.DOWNLOADS)
+            _state.value = _state.value.copy(popular = resp.hits, popularLoaded = true)
+        } catch (e: CancellationException) {
+            popularRequested = false
+            throw e
+        } catch (e: Exception) {
+            popularRequested = false
+            _state.value = _state.value.copy(popularLoaded = false)
+        }
+    }
+
     suspend fun loadMore() {
         val current = _state.value
         if (current.isLoading || !current.hasMore) return
@@ -88,6 +127,7 @@ class ModsPresenter(private val api: ModrinthService) {
                 minecraftVersion = current.minecraftVersion,
                 loader = current.loader,
                 offset = current.offset,
+                sort = current.sort,
             )
             _state.value = _state.value.copy(
                 isLoading = false,
@@ -108,4 +148,54 @@ class ModsPresenter(private val api: ModrinthService) {
     }
 
     suspend fun refresh() = search()
+
+    /** Opens the details overlay for [hit] and loads its project + versions. */
+    suspend fun openProject(hit: ModrinthHit) {
+        val generation = ++detailGeneration
+        _state.value = _state.value.copy(
+            detailId = hit.projectId,
+            detail = null,
+            detailVersions = emptyList(),
+            detailLoading = true,
+            detailError = null,
+        )
+        try {
+            val project = api.project(hit.projectId)
+            val versions = try {
+                api.versions(hit.projectId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
+            if (generation != detailGeneration) return
+            _state.value = _state.value.copy(
+                detail = project,
+                detailVersions = versions,
+                detailLoading = false,
+            )
+        } catch (e: CancellationException) {
+            if (generation == detailGeneration) {
+                _state.value = _state.value.copy(detailLoading = false)
+            }
+            throw e
+        } catch (e: Exception) {
+            if (generation != detailGeneration) return
+            _state.value = _state.value.copy(
+                detailLoading = false,
+                detailError = e.message ?: "Network error",
+            )
+        }
+    }
+
+    fun closeProject() {
+        detailGeneration++
+        _state.value = _state.value.copy(
+            detailId = null,
+            detail = null,
+            detailVersions = emptyList(),
+            detailLoading = false,
+            detailError = null,
+        )
+    }
 }

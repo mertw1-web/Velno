@@ -14,7 +14,14 @@ interface ModrinthService {
         loader: String? = null,
         offset: Int = 0,
         limit: Int = 20,
+        sort: ModSort = ModSort.RELEVANCE,
     ): ModrinthSearchResponse
+
+    /** Full project details for the mod details screen. */
+    suspend fun project(idOrSlug: String): ModrinthProject = ModrinthProject()
+
+    /** Published versions for the mod details screen. */
+    suspend fun versions(idOrSlug: String): List<ModrinthVersion> = emptyList()
 }
 
 class ModrinthApi(private val client: HttpClient) : ModrinthService {
@@ -24,6 +31,7 @@ class ModrinthApi(private val client: HttpClient) : ModrinthService {
         loader: String?,
         offset: Int,
         limit: Int,
+        sort: ModSort,
     ): ModrinthSearchResponse {
         val facets = buildList {
             add(listOf("project_type:mod"))
@@ -31,10 +39,11 @@ class ModrinthApi(private val client: HttpClient) : ModrinthService {
             if (!loader.isNullOrBlank()) add(listOf("categories:$loader"))
         }
         return client.get("https://api.modrinth.com/v2/search") {
-            header("User-Agent", "Velno/0.1.0 (velno-launcher)")
+            header("User-Agent", USER_AGENT)
             parameter("query", query)
             parameter("offset", offset)
             parameter("limit", limit)
+            parameter("index", sort.apiValue)
             parameter(
                 "facets",
                 Json.encodeToString(kotlinx.serialization.serializer<List<List<String>>>(), facets),
@@ -42,5 +51,21 @@ class ModrinthApi(private val client: HttpClient) : ModrinthService {
         }.body()
     }
 
+    override suspend fun project(idOrSlug: String): ModrinthProject =
+        client.get("https://api.modrinth.com/v2/project/$idOrSlug") {
+            header("User-Agent", USER_AGENT)
+        }.body()
+
+    override suspend fun versions(idOrSlug: String): List<ModrinthVersion> =
+        client.get("https://api.modrinth.com/v2/project/$idOrSlug/version") {
+            header("User-Agent", USER_AGENT)
+            parameter("limit", 12)
+        }.body()
+
     fun close() = client.close()
+
+    companion object {
+        /** Modrinth asks clients to identify themselves with a descriptive User-Agent. */
+        const val USER_AGENT = "Velno/0.1.0 (velno-launcher)"
+    }
 }

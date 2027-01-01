@@ -20,6 +20,13 @@ kotlin {
     }
 
     sourceSets {
+        val androidMain by getting {
+            dependencies {
+                // Activity Compose provides the system back dispatcher used by
+                // PlatformBackHandler on Android.
+                implementation(libs.androidx.activity.compose)
+            }
+        }
         val commonMain by getting {
             dependencies {
                 // `api` for Compose: public composables, NexusTheme and LibraryScreen

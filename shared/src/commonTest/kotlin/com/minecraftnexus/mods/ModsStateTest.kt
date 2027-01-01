@@ -19,14 +19,17 @@ class ModsStateTest {
         val failure: Exception? = null,
     ) : ModrinthService {
         val calls = mutableListOf<Triple<String, String?, String?>>()
+        val sorts = mutableListOf<ModSort>()
         override suspend fun search(
             query: String,
             minecraftVersion: String?,
             loader: String?,
             offset: Int,
             limit: Int,
+            sort: ModSort,
         ): ModrinthSearchResponse {
             calls += Triple(query, minecraftVersion, loader)
+            sorts += sort
             failure?.let { throw it }
             return response
         }
@@ -119,6 +122,7 @@ class ModsStateTest {
                 loader: String?,
                 offset: Int,
                 limit: Int,
+                sort: ModSort,
             ): ModrinthSearchResponse {
                 calls++
                 if (shouldFail) throw IllegalStateException("offline")
@@ -158,6 +162,7 @@ class ModsStateTest {
                 loader: String?,
                 offset: Int,
                 limit: Int,
+                sort: ModSort,
             ): ModrinthSearchResponse {
                 val page = if (offset == 0) listOf(hit("a", "A"), hit("b", "B")) else listOf(hit("c", "C"))
                 return ModrinthSearchResponse(hits = page, totalHits = 3, offset = offset)
@@ -171,5 +176,83 @@ class ModsStateTest {
         p.loadMore()
         assertEquals(3, p.state.value.results.size)
         assertFalse(p.state.value.hasMore)
+    }
+
+    @Test
+    fun sortIsPassedToTheApi() = runTest {
+        val api = FakeApi(response = ModrinthSearchResponse(hits = listOf(hit("a", "A")), totalHits = 1))
+        val p = presenter(api)
+        assertEquals(ModSort.RELEVANCE, p.state.value.sort)
+
+        p.setSort(ModSort.DOWNLOADS)
+        p.search()
+        assertEquals(ModSort.DOWNLOADS, api.sorts.last())
+
+        p.setSort(ModSort.UPDATED)
+        p.search()
+        assertEquals(ModSort.UPDATED, api.sorts.last())
+    }
+
+    @Test
+    fun popularIsLoadedOnceAndCached() = runTest {
+        val api = FakeApi(response = ModrinthSearchResponse(hits = listOf(hit("pop", "Popular")), totalHits = 1))
+        val p = presenter(api)
+        p.loadPopular()
+        p.loadPopular()
+
+        assertEquals(1, api.calls.size)
+        assertTrue(p.state.value.popularLoaded)
+        assertEquals(1, p.state.value.popular.size)
+    }
+
+    @Test
+    fun openProjectLoadsDetailsAndCloseClearsThem() = runTest {
+        val api = object : ModrinthService {
+            override suspend fun search(
+                query: String,
+                minecraftVersion: String?,
+                loader: String?,
+                offset: Int,
+                limit: Int,
+                sort: ModSort,
+            ) = ModrinthSearchResponse()
+            override suspend fun project(idOrSlug: String) = ModrinthProject(id = "p1", title = "Project One")
+            override suspend fun versions(idOrSlug: String) = listOf(ModrinthVersion(id = "v1", name = "1.0"))
+        }
+        val p = presenter(api)
+        p.openProject(hit("p1", "Project One"))
+
+        val state = p.state.value
+        assertEquals("p1", state.detailId)
+        assertEquals("Project One", state.detail?.title)
+        assertEquals(1, state.detailVersions.size)
+        assertFalse(state.detailLoading)
+        assertNull(state.detailError)
+
+        p.closeProject()
+        assertNull(p.state.value.detailId)
+        assertNull(p.state.value.detail)
+    }
+
+    @Test
+    fun openProjectFailureSurfacesDetailError() = runTest {
+        val api = object : ModrinthService {
+            override suspend fun search(
+                query: String,
+                minecraftVersion: String?,
+                loader: String?,
+                offset: Int,
+                limit: Int,
+                sort: ModSort,
+            ) = ModrinthSearchResponse()
+            override suspend fun project(idOrSlug: String): ModrinthProject =
+                throw IllegalStateException("no network")
+        }
+        val p = presenter(api)
+        p.openProject(hit("p1", "Project One"))
+
+        assertEquals("no network", p.state.value.detailError)
+        assertFalse(p.state.value.detailLoading)
+        assertEquals("p1", p.state.value.detailId)
     }
 }
