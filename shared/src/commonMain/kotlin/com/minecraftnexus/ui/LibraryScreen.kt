@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -941,16 +942,84 @@ private fun VersionsScreen(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            itemsIndexed(state.versions, key = { _, v -> v.id }) { index, version ->
-                VersionCard(
-                    version = version,
-                    selected = version.id == state.confirmedSelection,
-                    pending = version.id == state.pendingSelection,
-                    onSelect = { onSelect(version.id) },
-                    modifier = Modifier.entrance(index, reducedMotion),
-                )
+            val grouped = state.versions.groupBy { it.releaseChannel }
+            listOf(ReleaseChannel.RELEASE, ReleaseChannel.SNAPSHOT, ReleaseChannel.OLD).forEach { channel ->
+                val list = grouped[channel].orEmpty()
+                if (list.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        VersionSectionHeader(channel, list.size)
+                    }
+                    list.forEachIndexed { i, version ->
+                        item {
+                            VersionCard(
+                                version = version,
+                                selected = version.id == state.confirmedSelection,
+                                pending = version.id == state.pendingSelection,
+                                onSelect = { onSelect(version.id) },
+                                modifier = Modifier.entrance(i, reducedMotion),
+                            )
+                        }
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun VersionSectionHeader(channel: ReleaseChannel, count: Int) {
+    val accent = when (channel) {
+        ReleaseChannel.RELEASE -> MaterialTheme.colorScheme.primary
+        ReleaseChannel.SNAPSHOT -> MaterialTheme.colorScheme.secondary
+        ReleaseChannel.OLD -> VelnoColors.OnSurfaceVariant
+    }
+    val label = when (channel) {
+        ReleaseChannel.RELEASE -> "Stable releases"
+        ReleaseChannel.SNAPSHOT -> "Snapshots"
+        ReleaseChannel.OLD -> "Legacy releases"
+    }
+    val description = when (channel) {
+        ReleaseChannel.RELEASE -> "Recommended for everyday play."
+        ReleaseChannel.SNAPSHOT -> "Experimental builds with the newest features."
+        ReleaseChannel.OLD -> "Older releases kept for compatibility."
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(4.dp)
+                .height(22.dp)
+                .clip(CircleShape)
+                .background(Brush.verticalGradient(listOf(accent, accent.copy(alpha = 0.3f)))),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label.uppercase(),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = accent,
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.labelSmall,
+                color = VelnoColors.OnSurfaceVariant,
+            )
+        }
+        Text(
+            text = "$count",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = accent,
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(accent.copy(alpha = 0.14f))
+                .padding(horizontal = 9.dp, vertical = 3.dp),
+        )
     }
 }
 
